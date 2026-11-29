@@ -100,13 +100,14 @@
       <div class="amount-row">
         <input id="tx-amount" class="amount-input" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="Betrag in Euro" enterkeyhint="done">
         <span class="amount-cur" aria-hidden="true">€</span>
-        <label class="photo-btn" title="Kassenbon fotografieren">
-          <input type="file" id="tx-photo" accept="image/*" capture="environment" class="sr-only">
+        <label class="photo-btn" title="Bon oder Rechnung: Foto aufnehmen oder aus der Galerie wählen">
+          <input type="file" id="tx-photo" accept="image/*" class="sr-only">
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
           <span>Bon</span>
         </label>
       </div>
       <p id="tx-photo-msg" class="tiny muted" role="status"></p>
+      <div id="tx-receipt" class="receipt hidden"></div>
       <div id="tx-recent" class="chips" aria-label="Zuletzt genutzt"></div>
       <div id="tx-groups" class="cat-grid" role="radiogroup" aria-label="Kategorie"></div>
       <div id="tx-subs" class="chips" aria-label="Unterkategorie"></div>

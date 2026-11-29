@@ -1,7 +1,7 @@
 // Tests der reinen Rechenfunktionen: node --test tests/budget
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { potForecast, potRateSuggestion, accountBalance, accountPending, accountEffect, etfValue, etfGain, isValidIsin, inScope, defaultOwner, sumsToTx, byAccount, pantryDone, potBalances, potPlan, monthsUntil, groupPantry, similarTx, parseAmount, addMonths, nthDue, occurrences, bookDueLocal, monthSummary, noticeInfo, budgetLevel, toCsv, nextFrom, monthlyCents, isIso, matches } from '../../budget/logic.js';
+import { transferFlow, potForecast, potRateSuggestion, accountBalance, accountPending, accountEffect, etfValue, etfGain, isValidIsin, inScope, defaultOwner, sumsToTx, byAccount, pantryDone, potBalances, potPlan, monthsUntil, groupPantry, similarTx, parseAmount, addMonths, nthDue, occurrences, bookDueLocal, monthSummary, noticeInfo, budgetLevel, toCsv, nextFrom, monthlyCents, isIso, matches } from '../../budget/logic.js';
 import { rank, chunkPages, selectExcerpts, queryTerms } from '../../budget/retrieval.js';
 
 test('Beträge lesen', () => {
@@ -261,4 +261,31 @@ test('Umbuchung: keine Ausgabe, keine Einnahme; Kontostand rechnet alles nach de
     { kind: 'expense', amount: 48600, freq: 'yearly', startDate: '2026-11-25', nextDue: '2026-11-25', n: 0, active: true, accountId: 'a', payPotId: 'p' }];
   assert.equal(accountPending('a', rec, '2026-11-15', '2026-11-30'), -170000);
   assert.equal(accountPending('j', rec, '2026-11-15', '2026-11-30'), 80000);
+});
+
+test('Umbuchung zählt bei „Frei“, wenn Geld die Ansicht verlässt oder aufs Sparkonto geht', () => {
+  const g = () => 'x';
+  // Ansicht „Nur ich“: me = eigenes Konto, j = Gemeinschaftskonto (außerhalb), sp = eigenes Sparkonto
+  const mine = id => ({ me: 'free', sp: 'save', j: 'out' })[id] ?? null;
+  const shared = id => ({ me: 'out', sp: 'out', j: 'free' })[id] ?? null;
+  const all = id => ({ me: 'free', sp: 'save', j: 'free' })[id] ?? null;
+  const tx = [{ date: '2026-12-02', amount: 100000, kind: 'income', accountId: 'me', category: 'gehalt' },
+    { date: '2026-12-03', amount: 30000, kind: 'transfer', accountId: 'me', toAccountId: 'j' },
+    { date: '2026-12-04', amount: 20000, kind: 'transfer', accountId: 'me', toAccountId: 'sp' },
+    { date: '2026-12-05', amount: 5000, kind: 'transfer', accountId: 'sp', toAccountId: 'me' },
+    { date: '2026-12-06', amount: 7000, kind: 'expense', accountId: 'sp', category: 'lm' }];
+  const rec = [{ kind: 'transfer', amount: 10000, freq: 'monthly', startDate: '2026-12-20', nextDue: '2026-12-20', n: 0, active: true, accountId: 'me', toAccountId: 'sp' }];
+  assert.equal(transferFlow(tx[1], mine), 'out'); assert.equal(transferFlow(tx[1], shared), 'in'); assert.equal(transferFlow(tx[1], all), null);
+  assert.equal(transferFlow(tx[2], mine), 'save'); assert.equal(transferFlow(tx[3], mine), 'unsave');
+  const m = monthSummary({ tx, recurring: rec, key: '2026-12', today: '2026-12-10', groupOf: g, flow: mine });
+  assert.equal(m.savExpense, 7000); assert.equal(m.savIncome, 0);
+  assert.equal(m.transferOut, 30000); assert.equal(m.toSavings, 20000); assert.equal(m.pendingToSavings, 10000); assert.equal(m.fromSavings, 5000 + 7000);
+  // 1000 − 300 − 200 + 50 − 70 (Ausgabe) + 70 (vom Sparkonto) − 100 (Dauerauftrag aufs Sparkonto)
+  assert.equal(m.free, 100000 - 30000 - 20000 + 5000 - 7000 + 7000 - 10000);
+  const sh = monthSummary({ tx, recurring: rec, key: '2026-12', today: '2026-12-10', groupOf: g, flow: shared });
+  assert.equal(sh.transferIn, 30000); assert.equal(sh.plannedIncome, 100000 + 30000);
+  const al = monthSummary({ tx, recurring: rec, key: '2026-12', today: '2026-12-10', groupOf: g, flow: all });
+  assert.equal(al.transferOut + al.transferIn, 0); assert.equal(al.free, m.free + 30000);
+  // ohne flow (alte Aufrufe): Umbuchungen neutral
+  assert.equal(monthSummary({ tx, recurring: rec, key: '2026-12', today: '2026-12-10', groupOf: g }).free, 100000 - 7000);
 });

@@ -453,6 +453,57 @@ await page.waitForTimeout(300);
 await page.click('#dlg-pot [data-close]');
 await shot(page, '28-konten');
 
+// ---------- Version 11: Umbuchungen zählen bei „Frei“ je Ansicht, Sparkonto, Beleg-Foto ----------
+await page.click('.tabs [data-view=home]');
+const freeNow = async () => { const t = (await page.textContent('.band-value')).replace(/\s/g, ''); const v = +t.replace(/[^\d,]/g, '').replace(',', '.'); return /^[−-]/.test(t) ? -v : v; };
+const math = () => page.textContent('#view-home .band-math');
+await page.click('#scope-bar [data-scope=mine]');
+assert.match(await math(), /Umbuchungen auf andere Konten/, 'Nur ich: Umbuchung aufs Gemeinschaftskonto geht ab');
+await page.click('#scope-bar [data-scope=shared]');
+assert.match(await math(), /Umbuchungen von anderen Konten/, 'Gemeinsam: Umbuchung kommt an');
+await page.click('#scope-bar [data-scope=all]');
+assert.doesNotMatch(await math(), /Umbuchungen (auf|von) anderen Konten/, 'Alles: Umbuchung neutral');
+const freeAll = await freeNow();
+// Sparkonto anlegen und 100 € dorthin umbuchen: „Frei“ sinkt um 100 €
+await page.click('#fab');
+await page.click('#dlg-tx .seg label:has-text("Umbuchung")');
+await page.fill('#tx-amount', '100');
+await page.click('#tx-who [data-new-acc]');
+await page.fill('#na-name', 'Sparkonto');
+await page.check('#na-sav');
+await page.click('#ask-btns button[value=ok]');
+await page.waitForFunction(() => window.__budget.state.accounts.some(a => a.name === 'Sparkonto' && a.savings));
+const spId = await page.evaluate(() => window.__budget.state.accounts.find(a => a.name === 'Sparkonto').id);
+await pickAcc('#tx-who', ids.me);
+await page.selectOption('#tx-to', spId);
+await page.click('#tx-save');
+await page.waitForFunction(i => window.__budget.state.tx.some(t => t.kind === 'transfer' && t.toAccountId === i), spId);
+await page.waitForTimeout(200);
+assert.equal(Math.round((freeAll - await freeNow()) * 100), 10000, 'Umbuchung aufs Sparkonto mindert „Frei“');
+assert.match(await math(), /Aufs Sparkonto/);
+// Beleg-Foto aus der Galerie anhängen
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+assert.equal(await page.getAttribute('#tx-photo', 'capture'), null, 'Galerie erlaubt (keine Pflicht-Kamera)');
+await page.click('#fab');
+await page.fill('#tx-amount', '23,40');
+await page.click('#tx-groups [data-g=kleidung]');
+await page.setInputFiles('#tx-photo', { name: 'rechnung.png', mimeType: 'image/png', buffer: png });
+await page.waitForSelector('#tx-receipt img');
+await shot(page, '29-beleg', false);
+await page.click('#tx-save');
+await page.waitForFunction(() => window.__budget.state.tx.some(t => t.amount === 2340 && t.receiptPath));
+const rid = await page.evaluate(() => window.__budget.state.tx.find(t => t.amount === 2340 && t.receiptPath).id);
+await page.click('.tabs [data-view=tx]');
+assert.match(await page.textContent(`#view-tx [data-tx="${rid}"]`), /📎 Beleg/);
+await page.click(`#view-tx [data-tx="${rid}"]`);
+await page.waitForSelector('#tx-receipt [data-rc=view]');
+await page.click('#tx-receipt [data-rc=view]');
+await page.waitForSelector('#ask-body img');
+await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+// Beleg entfernen
+if (await page.isVisible('#dlg-tx')) { await page.click('#tx-receipt [data-rc=drop]'); await page.click('#tx-save'); }
+await page.waitForFunction(i => !window.__budget.state.tx.find(t => t.id === i).receiptPath, rid);
+
 // Monat wechseln
 await page.click('.tabs [data-view=home]');
 await page.click('#m-prev');

@@ -82,6 +82,12 @@ Läuft mit der Automatik von selbst.
 - **Wer sieht welchen Stand:** Den Stand sieht man für eigene und gemeinsame Konten. Beim Gemeinschaftskonto zählen auch private Buchungen der anderen Person mit, die darüber laufen (nur in der Summe, keine Einzelbuchung), sonst stimmte der Stand nicht.
 - Die App ist nicht mit der Bank verbunden. Weicht der Stand ab (z. B. vergessene Buchung), einfach neu eintragen.
 
+## Update: Umbuchungen bei „Frei“, Sparkonto, Beleg-Foto (Version 11)
+Läuft mit der Automatik von selbst (neue Spalten und ein privater Speicher „budget-receipts“ für Belege).
+- **Umbuchungen bei „Frei“:** Eine Umbuchung zählt, wenn das Geld die gewählte Ansicht verlässt. In „Nur ich“ geht eine Umbuchung vom eigenen Konto aufs Gemeinschaftskonto von „Frei“ ab, in „Gemeinsam“ kommt sie als Eingang dazu, in „Alles“ ist sie neutral (dort zählen die Ausgaben vom Gemeinschaftskonto).
+- **Sparkonto:** Einstellungen → Konten → „Sparkonto“ (oder beim Anlegen über „＋ Konto“ ankreuzen). Umbuchungen dorthin gehen in jeder Ansicht von „Frei“ ab und erscheinen unter „Gespart“, Rücküberweisungen kommen wieder dazu. Ausgaben direkt vom Sparkonto ändern „Frei“ nicht (das Geld war schon gespart).
+- **Beleg-Foto:** Beim Erfassen auf „Bon“ tippen: Foto aufnehmen oder ein vorhandenes Foto/Screenshot aus der Galerie wählen. Die KI liest Betrag, Datum und Kategorie, das Foto wird als Beleg an der Buchung gespeichert (abwählbar). Bei einer gespeicherten Buchung: „Ansehen“ oder „Entfernen“. Belege privater Buchungen sieht der Partner nur bei Freigabe, löschen kann sie nur, wer die Buchung ändern darf. Offline geht kein Beleg-Upload.
+
 ## Was wohin geht (Datenschutz)
 | Was | Wohin |
 |---|---|

@@ -134,11 +134,31 @@ export const dateShortNoYear = s => { const d = parseIso(s); return `${d.getDate
 // saved/unsaved (in Spartöpfe gelegt bzw. herausgenommen), pendingSave (Sparraten, die noch kommen),
 // free = income + pendingIncome + unsaved − expense − pendingExpense − saved − pendingSave, byGroup: Ausgaben je Gruppe.
 // Sparen ist keine Ausgabe (zählt nicht in expense/byGroup), mindert aber, was frei ist.
-export function monthSummary({ tx, recurring, key, today, groupOf }) {
+// flow(Konto-ID): 'free' (Konto gehört zur Ansicht), 'save' (Sparkonto in der Ansicht), 'out' (Konto außerhalb der Ansicht), null (unbekannt).
+// Umbuchungen zählen nur, wenn Geld die frei verfügbaren Konten der Ansicht verlässt oder dorthin kommt:
+// transferOut/transferIn (andere Ansicht, z. B. vom eigenen Konto aufs Gemeinschaftskonto), toSavings/fromSavings (Sparkonto).
+// Ausgaben vom Sparkonto und Einnahmen aufs Sparkonto ändern „frei“ nicht (das Geld war schon gespart bzw. bleibt gespart).
+export function transferFlow(t, flow) {
+  const f = flow(t.accountId), g = flow(t.toAccountId);
+  if (!f || !g) return null;
+  const d = (g === 'free' ? 1 : 0) - (f === 'free' ? 1 : 0);
+  if (d < 0) return g === 'save' ? 'save' : 'out';
+  if (d > 0) return f === 'save' ? 'unsave' : 'in';
+  return null;
+}
+export function monthSummary({ tx, recurring, key, today, groupOf, flow = () => null }) {
   const { from, to, days } = monthRange(key);
-  const s = { key, from, to, days, income: 0, expense: 0, fixedBooked: 0, pendingIncome: 0, pendingExpense: 0, saved: 0, unsaved: 0, pendingSave: 0, byGroup: {}, pendingByGroup: {}, pendingList: [] };
+  const s = { key, from, to, days, income: 0, expense: 0, fixedBooked: 0, pendingIncome: 0, pendingExpense: 0, saved: 0, unsaved: 0, pendingSave: 0, byGroup: {}, pendingByGroup: {}, pendingList: [],
+    transferIn: 0, transferOut: 0, pendingTransferIn: 0, pendingTransferOut: 0, toSavings: 0, fromSavings: 0, pendingToSavings: 0, pendingFromSavings: 0,
+    savIncome: 0, savExpense: 0, pendingSavIncome: 0, pendingSavExpense: 0 }; // savIncome/savExpense: davon Einnahmen/Ausgaben direkt auf dem Sparkonto
+  const TF = { in: 'transferIn', out: 'transferOut', save: 'toSavings', unsave: 'fromSavings' };
+  const PTF = { in: 'pendingTransferIn', out: 'pendingTransferOut', save: 'pendingToSavings', unsave: 'pendingFromSavings' };
   for (const t of tx) {
-    if (t.date < from || t.date > to || t.kind === 'transfer') continue; // Umbuchung: Geld bleibt im Haushalt
+    if (t.date < from || t.date > to) continue;
+    if (t.kind === 'transfer') { const k = transferFlow(t, flow); if (k) s[TF[k]] += t.amount; continue; }
+    if (flow(t.accountId) === 'save' && !t.potId) {
+      if (t.kind === 'income') { s.toSavings += t.amount; s.savIncome += t.amount; } else if (t.kind === 'expense') { s.fromSavings += t.amount; s.savExpense += t.amount; }
+    }
     if (t.kind === 'income') s.income += t.amount;
     else if (t.kind === 'save') s.saved += t.amount;
     else if (t.kind === 'unsave') s.unsaved += t.amount;
@@ -149,8 +169,15 @@ export function monthSummary({ tx, recurring, key, today, groupOf }) {
     }
   }
   for (const r of recurring) {
-    if (r.kind === 'transfer') continue;
+    if (r.kind === 'transfer') {
+      const k = transferFlow(r, flow), n = k ? occurrences(r, from, to).length : 0;
+      if (n) s[PTF[k]] += n * r.amount;
+      continue;
+    }
+    const sav = flow(r.accountId) === 'save' && !r.payPotId;
     for (const d of occurrences(r, from, to)) {
+      if (sav && r.kind === 'income') { s.pendingToSavings += r.amount; s.pendingSavIncome += r.amount; }
+      else if (sav && r.kind === 'expense') { s.pendingFromSavings += r.amount; s.pendingSavExpense += r.amount; }
       if (r.kind === 'income') s.pendingIncome += r.amount;
       else if (r.kind === 'save') s.pendingSave += r.amount;
       else { s.pendingExpense += r.amount; const g = groupOf(r.category); s.pendingByGroup[g] = (s.pendingByGroup[g] ?? 0) + r.amount; }
@@ -158,8 +185,9 @@ export function monthSummary({ tx, recurring, key, today, groupOf }) {
     }
   }
   s.pendingList.sort((a, b) => a.date.localeCompare(b.date));
-  s.plannedIncome = s.income + s.pendingIncome;
-  s.free = s.plannedIncome + s.unsaved - s.expense - s.pendingExpense - s.saved - s.pendingSave;
+  s.plannedIncome = s.income + s.pendingIncome + s.transferIn + s.pendingTransferIn;
+  s.free = s.plannedIncome + s.unsaved - s.expense - s.pendingExpense - s.saved - s.pendingSave
+    - s.transferOut - s.pendingTransferOut - s.toSavings - s.pendingToSavings + s.fromSavings + s.pendingFromSavings;
   // Tage bis Monatsende inklusive heute (nur im laufenden Monat), sonst null
   s.daysLeft = today >= from && today <= to ? diffDays(today, to) + 1 : null;
   s.dayIndex = today >= from && today <= to ? diffDays(from, today) + 1 : today > to ? days : 0;
