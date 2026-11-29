@@ -8,9 +8,9 @@ import { toCents, fromCents, todayIso, addDays, addMonths, nthDue, bookDueLocal,
 const uid = () => crypto.randomUUID?.() ?? 'id-' + Date.now().toString(36) + Math.random().toString(36).slice(2);
 
 const toTx = r => ({ id: r.id, date: r.date, amount: toCents(r.amount), kind: r.kind, category: r.category, note: r.note ?? '', source: r.source,
-  recurringId: r.recurring_id ?? null, dueDate: r.due_date ?? null, createdBy: r.created_by ?? null, createdAt: r.created_at, potId: r.pot_id ?? null, extRef: r.ext_ref ?? null, owner: r.owner ?? null, accountId: r.account_id ?? null, toAccountId: r.to_account_id ?? null });
+  recurringId: r.recurring_id ?? null, dueDate: r.due_date ?? null, createdBy: r.created_by ?? null, createdAt: r.created_at, potId: r.pot_id ?? null, extRef: r.ext_ref ?? null, owner: r.owner ?? null, accountId: r.account_id ?? null, toAccountId: r.to_account_id ?? null, receiptPath: r.receipt_path });
 const fromTx = (t, hh) => ({ id: t.id, household_id: hh, date: t.date, amount: fromCents(t.amount), kind: t.kind, category: t.category, note: t.note || null,
-  source: t.source || 'manual', pot_id: t.potId || null, ext_ref: t.extRef || null, owner: t.owner || null, account_id: t.accountId || null, ...(t.kind === 'transfer' ? { to_account_id: t.toAccountId || null } : {}), ...(t.recurringId !== undefined ? { recurring_id: t.recurringId } : {}), ...(t.dueDate !== undefined ? { due_date: t.dueDate } : {}) });
+  source: t.source || 'manual', pot_id: t.potId || null, ext_ref: t.extRef || null, owner: t.owner || null, account_id: t.accountId || null, ...(t.kind === 'transfer' ? { to_account_id: t.toAccountId || null } : {}), ...(t.receiptPath !== undefined ? { receipt_path: t.receiptPath || null } : {}), ...(t.recurringId !== undefined ? { recurring_id: t.recurringId } : {}), ...(t.dueDate !== undefined ? { due_date: t.dueDate } : {}) });
 const toRec = r => ({ id: r.id, name: r.name, amount: toCents(r.amount), kind: r.kind, category: r.category, freq: r.freq, startDate: r.start_date, nextDue: r.next_due,
   n: r.n, endDate: r.end_date ?? null, contractEnd: r.contract_end ?? null, noticeMonths: r.notice_months ?? null, active: r.active, policyId: r.policy_id ?? null, note: r.note ?? '', potId: r.pot_id ?? null, owner: r.owner ?? null, accountId: r.account_id ?? null, payPotId: r.pay_pot_id ?? null, toAccountId: r.to_account_id ?? null });
 const fromRec = (r, hh) => ({ id: r.id, household_id: hh, name: r.name, amount: fromCents(r.amount), kind: r.kind, category: r.category, freq: r.freq, start_date: r.startDate,
@@ -25,7 +25,7 @@ const fromPot = (p, hh) => ({ id: p.id, household_id: hh, name: p.name, icon: p.
 const DEFAULT_SHARE = { tx: 'none', fixed: 'none', pots: 'none', policies: 'none', contracts: 'none' };
 const toMember = r => ({ userId: r.user_id, displayName: r.display_name || '', share: { ...DEFAULT_SHARE, ...(r.share ?? {}) }, defaultPrivate: !!r.default_private });
 const toAcc = r => ({ id: r.id, name: r.name, owner: r.owner ?? null, icon: r.icon || '💳', archived: !!r.archived,
-  startBalance: r.start_balance == null ? null : toCents(r.start_balance), balanceAt: r.balance_at ?? null });
+  startBalance: r.start_balance == null ? null : toCents(r.start_balance), balanceAt: r.balance_at ?? null, savings: r.savings ?? null });
 // Summen-Zeilen (Freigabe „nur Summen“) in Cent
 const toSum = r => ({ owner: r.owner, area: r.area, month: r.month, kind: r.kind, category: r.category, total: toCents(r.total) });
 const toPol = r => ({ id: r.id, name: r.name, category: r.category, insurer: r.insurer ?? '', policyNo: r.policy_no ?? '', contractEnd: r.contract_end ?? null,
@@ -43,6 +43,7 @@ async function fnError(error) {
 const friendly = e => {
   const m = String(e?.message ?? e);
   if (/row-level security/i.test(m)) return Object.assign(new Error('Das geht nicht: Der Eintrag gehört jemand anderem oder ist inzwischen privat. Die Ansicht wird neu geladen.'), { stale: true });
+  if (/'(savings|receipt_path)' column|column \S*(savings|receipt_path)\S* does not exist|bucket not found/i.test(m)) return new Error('Die Datenbank wird gerade aktualisiert. Bitte in einer Minute noch einmal versuchen.');
   if (/cash_id|budget_cash/i.test(m)) return new Error('Die App wurde aktualisiert. Bitte einmal neu laden (Seite schließen und wieder öffnen).');
   if (/relation .*budget_|budget_book_due|schema cache/i.test(m)) return new Error('Die Datenbank für die Haushaltskasse ist noch nicht eingerichtet: supabase/budget.sql im Supabase SQL Editor ausführen (siehe anleitung/budget-setup.md).');
   if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return Object.assign(new Error('Keine Verbindung zum Server.'), { offline: true });
@@ -139,7 +140,8 @@ export async function createSupabaseStore() {
     async listAccounts() { return must(await sb.from('budget_accounts').select('*').order('created_at')).map(toAcc); },
     async saveAccount(a) {
       const r = await sb.from('budget_accounts').upsert({ id: a.id ?? uid(), household_id: hh(), name: a.name, owner: a.owner || null, icon: a.icon || '💳', archived: !!a.archived,
-        ...(a.startBalance != null ? { start_balance: fromCents(a.startBalance), balance_at: a.balanceAt || null } : {}) }).select().single();
+        ...(a.startBalance != null ? { start_balance: fromCents(a.startBalance), balance_at: a.balanceAt || null } : {}),
+        ...(a.savings != null ? { savings: !!a.savings } : {}) }).select().single();
       if (r.error && /budget_accounts_name|duplicate key/i.test(r.error.message)) throw Object.assign(new Error('Ein Konto mit diesem Namen gibt es schon.'), { duplicate: true });
       return toAcc(must(r));
     },
@@ -151,7 +153,21 @@ export async function createSupabaseStore() {
       const rows = must(await sb.from('log').select('id,item_name,category,price,at,by_user').eq('type', 'bought').not('price', 'is', null).gte('at', sinceIso).order('at').limit(2000));
       return rows.map(r => ({ id: r.id, name: r.item_name, category: r.category, price: toCents(r.price), at: r.at, by: r.by_user }));
     },
-    async deleteTx(id) { gone(must0(await sb.from('budget_tx').delete({ count: 'exact' }).eq('id', id))); },
+    // Mit Beleg: erst den Verweis leeren, dann die Datei (die Speicher-Regel braucht die Buchung noch), dann die Buchung
+    async deleteTx(id, receiptPath = null) {
+      if (receiptPath) { await this.setReceipt(id, null); await this.removeReceipt(receiptPath).catch(e => console.warn('Beleg', e)); }
+      gone(must0(await sb.from('budget_tx').delete({ count: 'exact' }).eq('id', id)));
+    },
+    async setReceipt(id, path) { gone(must0(await sb.from('budget_tx').update({ receipt_path: path }, { count: 'exact' }).eq('id', id))); },
+    // Beleg-Foto (JPEG als data:-URL) hochladen; die Buchung muss schon gespeichert sein. Ergebnis: Pfad für receiptPath
+    async uploadReceipt(txId, dataUrl) {
+      const path = `${hh()}/${txId}/${Date.now()}.jpg`;
+      const blob = await (await fetch(dataUrl)).blob();
+      must(await sb.storage.from('budget-receipts').upload(path, blob, { contentType: 'image/jpeg', upsert: false }));
+      return path;
+    },
+    async receiptUrl(path) { return must(await sb.storage.from('budget-receipts').createSignedUrl(path, 600)).signedUrl; },
+    async removeReceipt(path) { if (path) must(await sb.storage.from('budget-receipts').remove([path])); },
 
     async listRecurring() { return must(await sb.from('budget_recurring').select('*').order('name')).map(toRec); },
     async saveRecurring(r) { return toRec(must(await sb.from('budget_recurring').upsert(fromRec({ ...r, id: r.id ?? uid() }, hh())).select().single())); },
@@ -294,6 +310,7 @@ function demoSeed() {
   return { tx, rec, pol, config, pots, pantry, accounts, members, sums, files: {} };
 }
 
+const demoReceipts = new Map();
 export function createDemoStore() {
   let db = null;
   // Demo-Daten aus älteren Versionen (ohne ETF, noch mit Bargeld-Umschlägen): neu anlegen
@@ -331,7 +348,12 @@ export function createDemoStore() {
       if (t.extRef && d.tx.some(x => x.extRef === t.extRef && x.id !== t.id)) throw Object.assign(new Error('Wurde schon übernommen.'), { duplicate: true });
       const row = { createdAt: new Date().toISOString(), source: 'manual', recurringId: null, dueDate: null, ...t, id: t.id ?? uid() };
       const i = d.tx.findIndex(x => x.id === row.id); if (i >= 0) d.tx[i] = { ...d.tx[i], ...row }; else d.tx.push(row); save(); return delay({ ...row }); },
-    async deleteTx(id) { const d = load(); d.tx = d.tx.filter(t => t.id !== id); save(); },
+    async deleteTx(id, receiptPath = null) { const d = load(); d.tx = d.tx.filter(t => t.id !== id); save(); if (receiptPath) demoReceipts.delete(receiptPath); },
+    async setReceipt(id, path) { const d = load(); const t = d.tx.find(x => x.id === id); if (!t) throw new Error('Die Buchung gibt es nicht mehr.'); t.receiptPath = path; save(); },
+    // Demo: Foto bleibt nur in dieser Sitzung (zu groß für den Gerätespeicher)
+    async uploadReceipt(txId, dataUrl) { const path = `demo/${txId}/${Date.now()}.jpg`; demoReceipts.set(path, dataUrl); return path; },
+    async receiptUrl(path) { if (!demoReceipts.has(path)) throw new Error('In der Demo bleiben Belege nur bis zum Neuladen.'); return demoReceipts.get(path); },
+    async removeReceipt(path) { demoReceipts.delete(path); },
     async listRecurring() { return delay(load().rec.map(r => ({ ...r })).sort((a, b) => a.name.localeCompare(b.name))); },
     async saveRecurring(r) { const d = load(); const row = { n: 0, active: true, ...r, id: r.id ?? uid() }; const i = d.rec.findIndex(x => x.id === row.id);
       if (i >= 0) d.rec[i] = row; else d.rec.push(row); save(); return delay({ ...row }); },

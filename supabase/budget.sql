@@ -181,6 +181,12 @@ end $$;
 drop trigger if exists budget_accounts_balance_at on budget_accounts;
 create trigger budget_accounts_balance_at before insert or update on budget_accounts for each row execute function budget_balance_at();
 
+-- ---------- Sparkonto und Beleg-Foto (Version 11) ----------
+-- Sparkonto: Umbuchungen dorthin zählen in der App als gespart (gehen von „frei“ ab)
+alter table budget_accounts add column if not exists savings boolean not null default false;
+-- Beleg-Foto einer Buchung im Speicher 'budget-receipts' (Pfad: Haushalt/Buchung/Datei)
+alter table budget_tx add column if not exists receipt_path text;
+
 -- Darf ich einen Eintrag von p_owner im Bereich p_area sehen? Eigene und gemeinsame immer, fremde private nur bei Freigabe 'all'.
 create or replace function budget_can_see(p_owner uuid, p_area text) returns boolean
 language sql stable security definer set search_path = public as $$
@@ -430,6 +436,28 @@ drop policy if exists budget_policies_files_del on storage.objects;
 create policy budget_policies_files_del on storage.objects for delete to authenticated
   using (bucket_id = 'budget-policies' and (storage.foldername(objects.name))[1] = public.my_household()::text
          and exists (select 1 from public.budget_policies p where p.id::text = (storage.foldername(objects.name))[2] and public.budget_can_write(p.owner)));
+
+-- ---------- Speicher für Beleg-Fotos (Version 11, privat, je Haushalt ein Ordner, je Buchung ein Unterordner) ----------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('budget-receipts', 'budget-receipts', false, 10485760, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+-- Lesen: wenn die Buchung sichtbar ist (RLS von budget_tx gilt in der Unterabfrage). Hochladen, ändern, löschen: nur bei eigener oder gemeinsamer Buchung.
+drop policy if exists budget_receipts_read on storage.objects;
+create policy budget_receipts_read on storage.objects for select to authenticated
+  using (bucket_id = 'budget-receipts' and (storage.foldername(objects.name))[1] = public.my_household()::text
+         and exists (select 1 from public.budget_tx t where t.id::text = (storage.foldername(objects.name))[2]));
+drop policy if exists budget_receipts_ins on storage.objects;
+create policy budget_receipts_ins on storage.objects for insert to authenticated
+  with check (bucket_id = 'budget-receipts' and (storage.foldername(objects.name))[1] = public.my_household()::text
+         and exists (select 1 from public.budget_tx t where t.id::text = (storage.foldername(objects.name))[2] and public.budget_can_write(t.owner)));
+drop policy if exists budget_receipts_upd on storage.objects;
+create policy budget_receipts_upd on storage.objects for update to authenticated
+  using (bucket_id = 'budget-receipts' and (storage.foldername(objects.name))[1] = public.my_household()::text
+         and exists (select 1 from public.budget_tx t where t.id::text = (storage.foldername(objects.name))[2] and public.budget_can_write(t.owner)));
+drop policy if exists budget_receipts_del on storage.objects;
+create policy budget_receipts_del on storage.objects for delete to authenticated
+  using (bucket_id = 'budget-receipts' and (storage.foldername(objects.name))[1] = public.my_household()::text
+         and exists (select 1 from public.budget_tx t where t.id::text = (storage.foldername(objects.name))[2] and public.budget_can_write(t.owner)));
 
 -- ---------- Freigabe „nur Summen“ ----------
 -- Liefert für Personen, die einen Bereich nur als Summe freigeben, Monatssummen je Kategorie (Buchungen), je Art (Spartöpfe),

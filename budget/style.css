@@ -389,3 +389,9 @@ fieldset.upload legend { font-weight: 700; padding: 0 6px; }
 .pot-head .bad { color: var(--bad); }
 .acc-bal { border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-align: right; padding: 4px 0; display: grid; }
 .acc-bal b.neg { color: var(--bad); }
+
+/* Beleg-Foto im Buchungsformular */
+.receipt { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; }
+.receipt img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; }
+.receipt .grow { flex: 1; min-width: 120px; }
+.photo-btn.ro { display: none; }

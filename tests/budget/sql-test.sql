@@ -276,3 +276,40 @@ update budget_accounts set start_balance = 5, balance_at = '2000-01-01' where na
 select balance_at > now() - interval '1 minute' as balance_at_from_server from budget_accounts where name = 'Konto A';
 update budget_accounts set archived = false where name = 'Konto A';
 select balance_at > now() - interval '1 minute' as balance_at_kept from budget_accounts where name = 'Konto A';
+
+-- ---------- Version 11: Sparkonto und Beleg-Fotos ----------
+select set_config('request.uid', '00000000-0000-0000-0000-00000000000a', false);
+select bool_and(not savings) as savings_default_false from budget_accounts;
+update budget_accounts set savings = true where name = 'Annas Konto';
+select savings as savings_saved from budget_accounts where name = 'Annas Konto';
+update budget_members set share = share || '{"tx":"none"}' where user_id = auth.uid();
+insert into budget_tx(household_id, date, amount, category, note, owner) values (my_household(), current_date, 5, 'lm', 'beleg privat A', auth.uid());
+insert into budget_tx(household_id, date, amount, category, note) values (my_household(), current_date, 6, 'lm', 'beleg gemeinsam');
+insert into storage.objects(bucket_id, name) select 'budget-receipts', my_household()::text || '/' || id::text || '/r.jpg' from budget_tx where note = 'beleg privat A';
+update budget_tx set receipt_path = my_household()::text || '/' || id::text || '/r.jpg' where note = 'beleg privat A';
+do $$ begin
+  begin insert into storage.objects(bucket_id, name) values ('budget-receipts', my_household()::text || '/' || gen_random_uuid()::text || '/x.jpg'); raise exception 'FEHLER: Beleg ohne Buchung';
+  exception when insufficient_privilege then raise notice 'ok: kein Beleg ohne Buchung'; end;
+end $$;
+select set_config('request.uid', '00000000-0000-0000-0000-00000000000c', false);
+select count(*) = 0 as c_no_private_receipt from storage.objects where bucket_id = 'budget-receipts';
+do $$ begin
+  begin insert into storage.objects(bucket_id, name) select 'budget-receipts', my_household()::text || '/' || id::text || '/c.jpg' from budget_tx where note = 'beleg privat A';
+    if not found then raise notice 'ok: private Buchung für C unsichtbar'; end if;
+  exception when insufficient_privilege then raise notice 'ok: kein Beleg an fremder Buchung'; end;
+end $$;
+insert into storage.objects(bucket_id, name) select 'budget-receipts', my_household()::text || '/' || id::text || '/g.jpg' from budget_tx where note = 'beleg gemeinsam';
+select count(*) = 1 as c_sees_shared_receipt from storage.objects where bucket_id = 'budget-receipts';
+-- A gibt Buchungen frei: C sieht den Beleg, darf ihn aber nicht löschen
+select set_config('request.uid', '00000000-0000-0000-0000-00000000000a', false);
+update budget_members set share = share || '{"tx":"all"}' where user_id = auth.uid();
+select set_config('request.uid', '00000000-0000-0000-0000-00000000000c', false);
+select count(*) = 2 as c_sees_released_receipt from storage.objects where bucket_id = 'budget-receipts';
+delete from storage.objects where bucket_id = 'budget-receipts' and name like '%/r.jpg';
+reset role;
+select count(*) = 1 as receipt_survives_viewer_delete from storage.objects where name like '%/r.jpg';
+set role authenticated;
+select set_config('request.uid', '00000000-0000-0000-0000-00000000000a', false);
+delete from storage.objects where bucket_id = 'budget-receipts' and name like '%/r.jpg';
+reset role;
+select count(*) = 0 as owner_deletes_receipt from storage.objects where name like '%/r.jpg';

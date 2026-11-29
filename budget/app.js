@@ -11,7 +11,7 @@ import {
 import { columns, diverging, band } from './charts.js';
 import { initChat, readPolicyFile, splitPastedText, photoToDataUrl } from './policies.js';
 
-const VERSION = 'v10';
+const VERSION = 'v11';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -59,7 +59,7 @@ async function flushOutbox() {
   const rest = [], failed = [];
   for (const op of l) {
     if (op.user && op.user !== store.me()) continue; // Warteschlange einer anderen Person auf diesem Gerät: nie in diesen Haushalt schreiben
-    try { if (op.op === 'save') await store.saveTx(op.tx); else await store.deleteTx(op.id); }
+    try { if (op.op === 'save') await store.saveTx(op.tx); else await store.deleteTx(op.id, op.receiptPath); }
     catch (e) { rest.push({ ...op, fails: (op.fails ?? 0) + (e.offline ? 0 : 1), lastError: e.message }); if (!e.offline) failed.push(e.message); }
   }
   outbox.set(rest); showOutbox();
@@ -132,13 +132,17 @@ const myMember = () => state.members.find(m => m.userId === me()) ?? { share: {}
 const memberName = id => id === me() ? 'Ich' : state.members.find(m => m.userId === id)?.displayName || 'Partner';
 const others = () => state.members.filter(m => m.userId !== me());
 const accOf = id => state.accounts.find(a => a.id === id);
-const accLabel = a => a ? `${a.icon} ${a.name}` : 'ohne Konto';
+const accLabel = a => a ? `${a.icon} ${a.name}${a.savings && !/spar/i.test(a.name) ? ' · Sparkonto' : ''}` : 'ohne Konto';
 const canWrite = owner => owner == null || owner === me();
 const sc = o => inScope(o, state.scope, me());
+// Konto gehört zur Ansicht: 'free' (frei verfügbar), 'save' (Sparkonto), 'out' (gehört zu einer anderen Ansicht), null (ohne Konto)
+const flowFor = scope => id => { const a = accOf(id); return !a ? null : !inScope(a.owner, scope, me()) ? 'out' : a.savings ? 'save' : 'free'; };
+// Umbuchungen gehören zu jeder Ansicht, die eines der beiden Konten enthält (z. B. vom eigenen Konto aufs Gemeinschaftskonto: „Nur ich“ und „Gemeinsam“)
+const inView = (t, scope = state.scope) => inScope(t.owner, scope, me()) || (t.kind === 'transfer' && [t.accountId, t.toAccountId].some(id => accOf(id) && inScope(accOf(id).owner, scope, me())));
 // Was die aktuelle Ansicht zeigt
 const V = {
-  get tx() { return state.tx.filter(t => sc(t.owner)); },
-  get recurring() { return state.recurring.filter(r => sc(r.owner)); },
+  get tx() { return state.tx.filter(t => inView(t)); },
+  get recurring() { return state.recurring.filter(r => inView(r)); },
   get pots() { return state.pots.filter(p => sc(p.owner)); },
   get potTx() { return state.potTx.filter(t => sc(t.owner)); },
   get policies() { return state.policies.filter(p => sc(p.owner)); },
@@ -196,13 +200,15 @@ function whoWidget(el, { account = undefined, owner = null, editing = false, acc
 async function newAccount() {
   const v = await ask('Neues Konto', `<label class="field">Name<input id="na-name" maxlength="40" placeholder="z. B. Tagesgeld, Kreditkarte, Konto Partner"></label>
     <div class="seg small" role="radiogroup" aria-label="Wem gehört das Konto" style="display:flex"><label><input type="radio" name="na-own" value="me" checked><span>🔒 Meins</span></label><label><input type="radio" name="na-own" value="shared"><span>👥 Gemeinsam</span></label></div>
+    <label class="check"><input type="checkbox" id="na-sav"><span>Sparkonto: Geld hier ist gespart (Umbuchungen hierhin gehen von „Frei“ ab)</span></label>
     <p class="tiny muted">Ein Konto deines Partners legt dein Partner am besten selbst an (dann ist es seins). Hier kannst du eigene und gemeinsame Konten anlegen.</p>`,
     [{ value: '', label: 'Abbrechen' }, { value: 'ok', label: 'Anlegen', cls: 'primary' }]);
   if (v !== 'ok') return null;
   const name = $('#na-name').value.trim();
   if (!name) { toast('Kein Name eingegeben'); return null; }
   const mine = $$('[name=na-own]').find(x => x.checked)?.value === 'me';
-  try { const a = await store.saveAccount({ name, owner: mine ? me() : null, icon: mine ? '💳' : '🏦' }); state.accounts = await store.listAccounts(); toast(`Konto „${name}“ angelegt`); return a; }
+  const sav = $('#na-sav').checked;
+  try { const a = await store.saveAccount({ name, owner: mine ? me() : null, icon: sav ? '🐖' : mine ? '💳' : '🏦', ...(sav ? { savings: true } : {}) }); state.accounts = await store.listAccounts(); toast(`Konto „${name}“ angelegt`); return a; }
   catch (e) { toast(e.message); return null; }
 }
 // Auswahl „Auf Konto“ für Umbuchungen
@@ -217,7 +223,7 @@ const keepOwner = (old, wanted) => old && !canWrite(old.owner) ? old.owner : wan
 const lastAccount = () => { const id = localStorage.getItem('haushaltskasse.account'); return accOf(id) && !accOf(id).archived ? id : (state.accounts.find(a => a.owner == null && !a.archived) ?? state.accounts.find(a => a.owner === me() && !a.archived))?.id ?? null; };
 
 const summary = (key = state.month) => {
-  const s = monthSummary({ tx: V.tx, recurring: V.recurring, key, today: state.today, groupOf });
+  const s = monthSummary({ tx: V.tx, recurring: V.recurring, key, today: state.today, groupOf, flow: flowFor(state.scope) });
   // Fixkosten, die in diesem Monat noch aus einem Spartopf bezahlt werden: Ausgabe ja, aber das Geld ist schon zurückgelegt (dafür zählt die Sparrate)
   const { from, to } = monthRange(key);
   s.pendingCover = V.recurring.filter(r => payPot(r)).reduce((a, r) => a + occurrences(r, from, to).length * r.amount, 0);
@@ -316,7 +322,7 @@ function txItem(t) {
   const c = cat(t.category);
   return `<li><button class="item" data-tx="${esc(t.id)}">
     <span class="ic" aria-hidden="true">${c.icon}</span>
-    <span><span class="t">${esc(t.note || c.label)}</span><span class="s">${esc(t.note ? catPath(t.category) : group(c.group)?.label ?? '')}${t.recurringId || t.source === 'recurring' ? ' · Fixkosten' : ''}${coveredBy(t) ? ' · 🐷 aus ' + esc(potOf(coveredBy(t))?.name ?? 'Spartopf') : ''}${t.source === 'receipt' ? ' · Bon' : ''}${t.accountId && state.accounts.length > 1 ? ' · ' + esc(accOf(t.accountId)?.name ?? '') : ''}${ownerTag(t.owner)}</span></span>
+    <span><span class="t">${esc(t.note || c.label)}</span><span class="s">${esc(t.note ? catPath(t.category) : group(c.group)?.label ?? '')}${t.recurringId || t.source === 'recurring' ? ' · Fixkosten' : ''}${t.receiptPath ? ' · 📎 Beleg' : ''}${coveredBy(t) ? ' · 🐷 aus ' + esc(potOf(coveredBy(t))?.name ?? 'Spartopf') : ''}${t.source === 'receipt' ? ' · Bon' : ''}${t.accountId && state.accounts.length > 1 ? ' · ' + esc(accOf(t.accountId)?.name ?? '') : ''}${ownerTag(t.owner)}</span></span>
     <span class="a ${amountClass(t)}">${signed(t)}</span></button></li>`;
 }
 
@@ -332,6 +338,9 @@ function renderHome() {
       <p style="margin-top:10px"><button class="btn link" data-act="add-income">Einkommen eintragen</button></p></div>`;
   } else {
     const label = cur ? `Noch frei im ${mName}` : past ? `Übrig geblieben im ${mName}` : `Voraussichtlich frei im ${mName}`;
+    // Umbuchungen aufs bzw. vom Sparkonto (ohne Einnahmen und Ausgaben direkt auf dem Sparkonto)
+    const trSave = s.toSavings + s.pendingToSavings - s.savIncome - s.pendingSavIncome, trUnsave = s.fromSavings + s.pendingFromSavings - s.savExpense - s.pendingSavExpense;
+    const bandSpent = s.expense - s.savExpense + s.transferOut;
     let sub = '';
     if (cur && s.free > 0) sub = `Etwa ${eur(s.perDay)} pro Tag für die restlichen ${s.daysLeft} ${s.daysLeft === 1 ? 'Tag' : 'Tage'}.`;
     else if (s.free < 0) sub = `${eur(-s.free)} mehr ausgegeben als eingenommen.`;
@@ -341,16 +350,20 @@ function renderHome() {
       <p class="band-label">${esc(label)}</p>
       <p class="band-value ${s.free < 0 ? 'neg' : ''}">${s.free < 0 ? '−' : ''}${eur(Math.abs(s.free))}</p>
       <p class="band-sub">${esc(sub)}</p>
-      ${band({ spent: s.expense, pending: s.pendingExpense, saved: Math.max(0, s.saved + s.pendingSave - s.unsaved), total: s.plannedIncome, progress: cur ? (s.dayIndex - 0.5) / s.days : null })}
-      <div class="band-legend"><span><i class="k-spent"></i>Ausgegeben ${eur(s.expense)}</span>${s.pendingExpense ? `<span><i class="k-pending"></i>Fixkosten offen ${eur(s.pendingExpense)}</span>` : ''}${s.saved + s.pendingSave ? `<span><i class="k-saved"></i>Gespart ${eur(s.saved + s.pendingSave)}</span>` : ''}<span><i class="k-free"></i>Frei ${eur(Math.max(0, s.free))}</span></div>
+      ${band({ spent: bandSpent, pending: s.pendingExpense - s.pendingSavExpense + s.pendingTransferOut, saved: Math.max(0, s.saved + s.pendingSave - s.unsaved + trSave - trUnsave), total: s.plannedIncome - s.savIncome - s.pendingSavIncome, progress: cur ? (s.dayIndex - 0.5) / s.days : null })}
+      <div class="band-legend"><span><i class="k-spent"></i>Ausgegeben ${eur(s.expense - s.savExpense)}</span>${s.pendingExpense ? `<span><i class="k-pending"></i>Fixkosten offen ${eur(s.pendingExpense)}</span>` : ''}${s.transferOut + s.pendingTransferOut ? `<span><i class="k-spent"></i>Umgebucht ${eur(s.transferOut + s.pendingTransferOut)}</span>` : ''}${s.saved + s.pendingSave + trSave ? `<span><i class="k-saved"></i>Gespart ${eur(s.saved + s.pendingSave + trSave)}</span>` : ''}<span><i class="k-free"></i>Frei ${eur(Math.max(0, s.free))}</span></div>
       <details><summary class="tiny" style="cursor:pointer;margin-top:10px;opacity:.9">So rechnet die App</summary>
       <dl class="band-math">
-        <dt>Einnahmen${s.pendingIncome ? ' (inkl. erwartet)' : ''}</dt><dd>${eur(s.plannedIncome)}</dd>
+        <dt>Einnahmen${s.pendingIncome ? ' (inkl. erwartet)' : ''}</dt><dd>${eur(s.income + s.pendingIncome)}</dd>
+        ${s.transferIn + s.pendingTransferIn ? `<dt>Umbuchungen von anderen Konten${s.pendingTransferIn ? ' (inkl. Dauerauftrag, der noch kommt)' : ''}</dt><dd>+${eur(s.transferIn + s.pendingTransferIn)}</dd>` : ''}
         <dt>Ausgaben bisher${s.fixedBooked ? `, davon Fixkosten ${eur(s.fixedBooked)}` : ''}</dt><dd>−${eur(s.expense)}</dd>
         ${s.pendingExpense ? `<dt>Fixkosten noch offen</dt><dd>−${eur(s.pendingExpense)}</dd>` : ''}
         ${s.pendingCover ? `<dt>Davon aus Spartöpfen bezahlt (schon zurückgelegt)</dt><dd>+${eur(s.pendingCover)}</dd>` : ''}
         ${s.saved + s.pendingSave ? `<dt>In Spartöpfe${s.pendingSave ? ' (inkl. Sparrate, die noch kommt)' : ''}</dt><dd>−${eur(s.saved + s.pendingSave)}</dd>` : ''}
         ${s.unsaved ? `<dt>Aus Spartöpfen genommen (auch für daraus bezahlte Fixkosten)</dt><dd>+${eur(s.unsaved)}</dd>` : ''}
+        ${s.transferOut + s.pendingTransferOut ? `<dt>Umbuchungen auf andere Konten${s.pendingTransferOut ? ' (inkl. Dauerauftrag, der noch kommt)' : ''}</dt><dd>−${eur(s.transferOut + s.pendingTransferOut)}</dd>` : ''}
+        ${s.toSavings + s.pendingToSavings ? `<dt>Aufs Sparkonto${s.pendingToSavings ? ' (inkl. Dauerauftrag, der noch kommt)' : ''}</dt><dd>−${eur(s.toSavings + s.pendingToSavings)}</dd>` : ''}
+        ${s.fromSavings + s.pendingFromSavings ? `<dt>Vom Sparkonto (auch dort bezahlte Ausgaben)</dt><dd>+${eur(s.fromSavings + s.pendingFromSavings)}</dd>` : ''}
         <dt class="sum">Frei</dt><dd class="sum">${s.free < 0 ? '−' : ''}${eur(Math.abs(s.free))}</dd>
       </dl></details></div>`;
   }
@@ -588,10 +601,55 @@ function renderStats() {
 }
 
 // ---------- Schnellerfassung ----------
-const tx = { kind: 'expense', group: null, cat: null, editing: null, catTouched: false, source: 'manual' };
+// receipt: neues Foto (data:-URL), keep: als Beleg speichern, dropReceipt: gespeicherten Beleg beim Speichern entfernen
+const tx = { kind: 'expense', group: null, cat: null, editing: null, catTouched: false, source: 'manual', receipt: null, keep: true, dropReceipt: false, ro: false };
+function drawReceipt() {
+  const el = $('#tx-receipt'), old = tx.editing?.receiptPath;
+  let h = '';
+  if (tx.kind === 'transfer') h = '';
+  else if (tx.receipt) h = `<img src="${esc(tx.receipt)}" alt="Foto des Belegs"><span class="grow"><label class="check"><input type="checkbox" data-rc="keep" ${tx.keep ? 'checked' : ''}><span>Als Beleg speichern</span></label></span><button type="button" class="btn small" data-rc="discard">Verwerfen</button>`;
+  else if (old && tx.dropReceipt) h = `<span class="grow">📎 Beleg wird beim Speichern entfernt.</span><button type="button" class="btn small" data-rc="undrop">Behalten</button>`;
+  else if (old) h = `<span class="grow">📎 Beleg gespeichert</span><button type="button" class="btn small" data-rc="view">Ansehen</button>${tx.ro ? '' : '<button type="button" class="btn small" data-rc="drop">Entfernen</button>'}`;
+  el.innerHTML = h; el.classList.toggle('hidden', !h);
+}
+async function onReceiptClick(e) {
+  const b = e.target.closest('[data-rc]'); if (!b) return;
+  const a = b.dataset.rc;
+  if (a === 'keep') { tx.keep = b.checked; return; }
+  if (a === 'discard') tx.receipt = null;
+  else if (a === 'drop') tx.dropReceipt = true;
+  else if (a === 'undrop') tx.dropReceipt = false;
+  else if (a === 'view') {
+    try { const url = await store.receiptUrl(tx.editing.receiptPath); ask('Beleg', `<img src="${esc(url)}" alt="Foto des Belegs" style="max-width:100%;border-radius:12px">`); }
+    catch (err) { toast(err.message); }
+    return;
+  }
+  drawReceipt();
+}
+// Beleg nach dem Speichern der Buchung hochladen bzw. entfernen (die Buchung muss dafür schon auf dem Server sein)
+async function syncReceipt(t, rc) {
+  const oldPath = t.receiptPath ?? null;
+  if (!rc.add && !(rc.drop && oldPath)) return;
+  const alive = () => state.tx.some(x => x.id === t.id); // inzwischen gelöscht oder rückgängig gemacht: nichts mehr anhängen
+  let path = null;
+  try {
+    if (!alive()) return;
+    if (rc.add) {
+      path = await store.uploadReceipt(t.id, rc.add);
+      if (!alive()) { await store.removeReceipt(path).catch(() => {}); return; }
+    }
+    await store.setReceipt(t.id, path); // nur die Spalte, damit spätere Änderungen an der Buchung nicht überschrieben werden
+    if (oldPath && oldPath !== path) store.removeReceipt(oldPath).catch(e => console.warn('Beleg', e));
+    state.tx = state.tx.map(x => x.id === t.id ? { ...x, receiptPath: path } : x); render();
+    toast(rc.add ? 'Beleg gespeichert' : 'Beleg entfernt');
+  } catch (e) {
+    if (path) store.removeReceipt(path).catch(() => {});
+    ask('Beleg nicht gespeichert', `<p>${esc(e.message)}</p><p class="tiny muted">Die Buchung selbst ist gespeichert. Du kannst das Foto später über „Bon“ noch einmal anhängen.</p>`); }
+}
 function drawCats() {
   const trf = tx.kind === 'transfer';
   $('#tx-to-wrap').classList.toggle('hidden', !trf); $('.photo-btn').classList.toggle('hidden', trf);
+  drawReceipt();
   if (trf) {
     $('#tx-recent').innerHTML = ''; $('#tx-groups').innerHTML = ''; $('#tx-subs').innerHTML = '';
     $('#tx-save').textContent = tx.editing ? 'Änderung speichern' : 'Umbuchung speichern';
@@ -608,7 +666,7 @@ function drawCats() {
 function setCat(id, touched = true) { tx.cat = id; tx.group = cat(id).group; if (touched) tx.catTouched = true; drawCats(); }
 function openTx(t = null, preset = {}) {
   tx.editing = t; tx.kind = t?.kind ?? preset.kind ?? 'expense'; tx.cat = t?.category ?? preset.category ?? (tx.kind === 'income' ? 'einkommen' : null); tx.group = tx.cat ? cat(tx.cat).group : (tx.kind === 'income' ? 'einkommen' : null);
-  tx.catTouched = !!tx.cat; tx.source = t?.source ?? 'manual';
+  tx.catTouched = !!tx.cat; tx.source = t?.source ?? 'manual'; tx.receipt = null; tx.keep = true; tx.dropReceipt = false;
   $$('[name=kind]').forEach(r => r.checked = r.value === tx.kind);
   $('#tx-amount').value = t ? amountInput(t.amount) : '';
   $('#tx-note').value = t?.note ?? '';
@@ -618,6 +676,7 @@ function openTx(t = null, preset = {}) {
   $('#tx-date').value = d; $('#tx-date').classList.toggle('hidden', when !== 'other');
   const ro = whoWidget($('#tx-who'), { account: t ? t.accountId : lastAccount(), owner: t ? t.owner : defaultOwner(accOf(lastAccount()), me(), myMember().defaultPrivate), editing: !!t, label: accWord(tx.kind) });
   $('#tx-to').innerHTML = toOptions(t?.toAccountId ?? defaultTo($('#tx-who').dataset.acc), $('#tx-who').dataset.acc);
+  tx.ro = ro; $('.photo-btn').classList.toggle('ro', ro);
   $('#tx-delete').classList.toggle('hidden', !t || ro);
   $('#tx-save').classList.toggle('hidden', ro);
   $('#tx-err').textContent = ''; $('#tx-photo-msg').textContent = t?.recurringId ? 'Automatisch aus den Fixkosten gebucht. Änderungen gelten nur für diese eine Buchung.' : '';
@@ -647,30 +706,39 @@ async function saveTxForm() {
     accountId: who.accountId, toAccountId: isTrf ? $('#tx-to').value : null, owner: keepOwner(old, who.owner) };
   if (who.accountId) localStorage.setItem('haushaltskasse.account', who.accountId);
   if (!old) { t.recurringId = null; t.dueDate = null; }
+  const rc = { add: !isTrf && tx.receipt && tx.keep ? tx.receipt : null, drop: !isTrf && tx.dropReceipt };
   // Sofort anzeigen, dann im Hintergrund speichern
   state.tx = [t, ...state.tx.filter(x => x.id !== t.id)].sort(byDateDesc);
   $('#dlg-tx').close(); render();
   toast(`${old ? 'Geändert' : 'Gespeichert'}: ${eur(amount)} ${cat(t.category).label}`, old ? null : { label: 'Rückgängig', fn: () => deleteTx(t, true) });
-  const p = store.saveTx(t); saving.set(t.id, p.catch(() => {}));
+  const p = store.saveTx(t);
+  // Beleg hängt an derselben Kette, damit Löschen erst nach dem Hochladen läuft
+  saving.set(t.id, p.then(saved => syncReceipt({ ...t, ...saved }, rc)).catch(() => {}));
   try { const saved = await p; state.tx = state.tx.map(x => x.id === t.id ? { ...t, ...saved } : x); if (state.balances.size) scheduleReload(); }
   catch (e) {
-    if (e.offline && store.mode === 'supabase') { queue({ op: 'save', tx: t }); return; }
+    if (e.offline && store.mode === 'supabase') { queue({ op: 'save', tx: t }); if (rc.add || rc.drop) toast('Offline gespeichert. Den Beleg bitte später noch einmal anhängen.'); return; }
     state.tx = old ? state.tx.map(x => x.id === t.id ? old : x) : state.tx.filter(x => x.id !== t.id); render();
     ask('Nicht gespeichert', `<p>${esc(e.message)}</p>`);
     if (e.stale) scheduleReload();
   }
 }
 async function deleteTx(t, silent = false) {
-  if (!silent && !(await confirmDelete('Buchung'))) return;
+  if (!silent && !(await confirmDelete(t.receiptPath ? 'Buchung und Beleg-Foto' : 'Buchung'))) return;
+  const rPath = t.receiptPath;
+  if (rPath) t = { ...t, receiptPath: null }; // „Rückgängig“ stellt die Buchung ohne Foto wieder her
   state.tx = state.tx.filter(x => x.id !== t.id); $('#dlg-tx').open && $('#dlg-tx').close(); render();
   if (!silent) toast('Buchung gelöscht', { label: 'Rückgängig', fn: async () => { state.tx = [t, ...state.tx].sort(byDateDesc); render(); try { await store.saveTx(t); } catch (e) { e.offline ? queue({ op: 'save', tx: t }) : ask('Nicht wiederhergestellt', esc(e.message)); } } });
-  try { await saving.get(t.id); saving.delete(t.id); await store.deleteTx(t.id); if (state.balances.size) scheduleReload(); } catch (e) { if (e.offline && store.mode === 'supabase') queue({ op: 'delete', id: t.id }); else { state.tx = [t, ...state.tx].sort(byDateDesc); render(); ask('Nicht gelöscht', `<p>${esc(e.message)}</p>`); } }
+  try { await saving.get(t.id); saving.delete(t.id); await store.deleteTx(t.id, rPath); if (state.balances.size) scheduleReload(); } catch (e) { if (e.offline && store.mode === 'supabase') queue({ op: 'delete', id: t.id, receiptPath: rPath }); else { state.tx = [t, ...state.tx].sort(byDateDesc); render(); ask('Nicht gelöscht', `<p>${esc(e.message)}</p>`); } }
 }
 async function receiptPhoto(file) {
   const msg = $('#tx-photo-msg');
+  let image;
+  try { image = await photoToDataUrl(file, 1400); } catch (e) { msg.textContent = e.message; return; }
+  if (!tx.ro) { tx.receipt = image; tx.keep = true; tx.dropReceipt = false; drawReceipt(); }
+  if (tx.editing && parseAmount($('#tx-amount').value)) { msg.textContent = 'Foto angehängt. Es wird beim Speichern als Beleg gesichert.'; return; }
   msg.textContent = 'Bon wird gelesen …';
   try {
-    const r = await store.askAi({ action: 'parse', kind: 'expense', image: await photoToDataUrl(file, 1400) });
+    const r = await store.askAi({ action: 'parse', kind: 'expense', image });
     const d = r.data ?? {};
     if (d.total) $('#tx-amount').value = amountInput(Math.round(d.total * 100));
     if (d.merchant && !$('#tx-note').value) $('#tx-note').value = d.merchant;
@@ -972,9 +1040,9 @@ function potsSection() {
 // Nur für Monate, in denen die App wirklich genutzt wurde (mindestens 5 eigene Buchungen).
 function restScopes() {
   return multi()
-    ? [{ id: 'shared', label: 'gemeinsam', filter: o => o == null, ref: m => `rest:${m}:shared`, pots: () => state.pots.filter(p => !p.archived && (p.kind ?? 'pot') === 'pot' && p.owner == null) },
-       { id: me(), label: 'bei dir privat', filter: o => o === me(), ref: m => `rest:${m}:${me()}`, pots: () => state.pots.filter(p => !p.archived && (p.kind ?? 'pot') === 'pot' && canWrite(p.owner)) }]
-    : [{ id: 'all', label: '', filter: o => canWrite(o), ref: m => `rest:${m}`, pots: () => state.pots.filter(p => !p.archived && (p.kind ?? 'pot') === 'pot' && canWrite(p.owner)) }];
+    ? [{ id: 'shared', scope: 'shared', label: 'gemeinsam', filter: o => o == null, ref: m => `rest:${m}:shared`, pots: () => state.pots.filter(p => !p.archived && (p.kind ?? 'pot') === 'pot' && p.owner == null) },
+       { id: me(), scope: 'mine', label: 'bei dir privat', filter: o => o === me(), ref: m => `rest:${m}:${me()}`, pots: () => state.pots.filter(p => !p.archived && (p.kind ?? 'pot') === 'pot' && canWrite(p.owner)) }]
+    : [{ id: 'all', scope: 'all', label: '', filter: o => canWrite(o), ref: m => `rest:${m}`, pots: () => state.pots.filter(p => !p.archived && (p.kind ?? 'pot') === 'pot' && canWrite(p.owner)) }];
 }
 const closedKey = (m, sc) => sc.id === 'all' ? m : `${m}:${sc.id}`;
 function restCandidates() {
@@ -982,8 +1050,8 @@ function restCandidates() {
   return restScopes().map(sc => {
     if (!sc.pots().length || state.config.closed?.[closedKey(m, sc)] || state.tx.some(t => t.extRef === sc.ref(m))) return null;
     const used = real(state.tx).filter(t => monthKey(t.date) === m && t.source !== 'recurring' && !t.potId && sc.filter(t.owner)).length;
-    const s = monthSummary({ tx: real(state.tx).filter(t => sc.filter(t.owner)), recurring: state.recurring.filter(r => sc.filter(r.owner)), key: m, today: state.today, groupOf });
-    if (used < 5 || !s.income || s.free <= 0) return null;
+    const s = monthSummary({ tx: real(state.tx).filter(t => sc.filter(t.owner) || (t.kind === 'transfer' && inView(t, sc.scope))), recurring: state.recurring.filter(r => sc.filter(r.owner) || (r.kind === 'transfer' && inView(r, sc.scope))), key: m, today: state.today, groupOf, flow: flowFor(sc.scope) });
+    if (used < 5 || !(s.income + s.transferIn) || s.free <= 0) return null;
     return { month: m, amount: s.free, sc };
   }).filter(Boolean);
 }
@@ -1260,7 +1328,7 @@ function openSettings(focus) {
     </section>
     <section class="set-group"><h3>Konten</h3>
       <div>${state.accounts.map(a => `<div class="acc-row"><span>${esc(accLabel(a))} <span class="owner-tag">${a.owner == null ? 'gemeinsam' : a.owner === me() ? 'meins' : esc(memberName(a.owner))}${a.archived ? ' · ausgeblendet' : ''}</span></span>
-        ${canWrite(a.owner) ? `<span class="row">${a.archived ? '' : `<button class="btn small" data-bal-set="${esc(a.id)}">Stand</button>`}<button class="btn small" data-acc-toggle="${esc(a.id)}">${a.archived ? 'Einblenden' : 'Ausblenden'}</button></span>` : '<span></span>'}</div>`).join('') || '<p class="muted">Noch keine Konten.</p>'}</div>
+        ${canWrite(a.owner) ? `<span class="row">${a.archived ? '' : `<button class="btn small" data-bal-set="${esc(a.id)}">Stand</button><button class="btn small" data-acc-sav="${esc(a.id)}" aria-pressed="${!!a.savings}">${a.savings ? 'Kein Sparkonto' : 'Sparkonto'}</button>`}<button class="btn small" data-acc-toggle="${esc(a.id)}">${a.archived ? 'Einblenden' : 'Ausblenden'}</button></span>` : '<span></span>'}</div>`).join('') || '<p class="muted">Noch keine Konten.</p>'}</div>
       <form id="form-acc" class="row wrap"><input id="acc-name" placeholder="z. B. Tagesgeld, Kreditkarte" maxlength="40" aria-label="Name des Kontos" style="flex:2;min-width:140px">
         <select id="acc-owner" aria-label="Wem gehört das Konto" style="flex:1;min-width:120px"><option value="me">Meins</option><option value="shared">Gemeinsam</option></select><button class="btn">Dazu</button></form>
     </section>
@@ -1302,6 +1370,10 @@ function openSettings(focus) {
     catch (err) { toast(err.message); }
   };
   $$('[data-bal-set]').forEach(b => b.onclick = () => setBalance(accOf(b.dataset.balSet)));
+  $$('[data-acc-sav]').forEach(b => b.onclick = async () => {
+    const a = accOf(b.dataset.accSav);
+    try { await store.saveAccount({ ...a, savings: !a.savings }); state.accounts = await store.listAccounts(); toast(a.savings ? `„${a.name}“ ist kein Sparkonto mehr` : `„${a.name}“ ist jetzt ein Sparkonto`); openSettings(); render(); } catch (err) { toast(err.message); }
+  });
   $$('[data-acc-toggle]').forEach(b => b.onclick = async () => {
     const a = accOf(b.dataset.accToggle);
     try { await store.saveAccount({ ...a, archived: !a.archived }); state.accounts = await store.listAccounts(); openSettings(); } catch (err) { toast(err.message); }
@@ -1411,6 +1483,7 @@ function bindEvents() {
   $('#tx-note').onchange = () => { if (tx.catTouched) return; const g = guessCategory(state.tx, $('#tx-note').value, tx.kind); if (g) setCat(g, false); };
   $('#tx-amount').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#tx-note').focus(); } };
   $('#tx-photo').onchange = e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) receiptPhoto(f); };
+  $('#tx-receipt').onclick = onReceiptClick;
   $('#form-tx').onsubmit = e => { e.preventDefault(); saveTxForm(); };
   $('#tx-delete').onclick = () => deleteTx(tx.editing);
 
