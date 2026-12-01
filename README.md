@@ -223,3 +223,6 @@ Im Vorrat: Karte nach **links** wischen zeigt „✓ Aufgebraucht“ und „🗑
 
 ## v73: Navigationsleiste im Vorrat wieder sichtbar
 Seit v72 lagen die Vorrats-Karten (`.sw-body` mit z-index) über der festen Leiste unten. `nav` hat jetzt z-index 40 (Knopf „+“ 30, Meldungen 50/60).
+
+## v74: Weitere Nicht-Lebensmittel-Rubriken (Luca 1.12.)
+Neu neben „Badezimmer“: „Geschenke & Deko“ (Geschenkpapier, Kerzen, Weihnachtsdeko …), „Elektro & Technik“ (Batterien, Kabel, Glühbirnen), „Tierbedarf“, „Büro & Schule“. Alle `nonFood`: Erkennung beim Eintippen, Bon und Scan vor den Lebensmittel-Kategorien (`guessCategory`; „Kabeljau“ bleibt Fisch), kein Ablaufdatum, nicht im Essensplan, nicht in der Ablaufwarnung (App, `reminders`, `alexa`). Ladenweg: eigene Abteilungen. Bilanz: eine Zeile „Kein Essen“ mit Aufschlüsselung, zählt nicht zum Lebensmittel-Budget (`OTHER_CATS`). Supabase: Functions `reminders` und `alexa` neu bereitstellen, damit die neuen Namen ausgefiltert werden.

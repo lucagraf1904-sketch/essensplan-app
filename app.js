@@ -1,6 +1,6 @@
 import { localStore } from './store.js';
 import { SUPABASE_URL, VAPID_PUBLIC_KEY } from './config.js';
-import { CATEGORIES, isFoodCat, guessCategory, defaultExpiry, freezeExpiry, isoLocal, PACKS, PACK_SOURCE, packExpiry, OPENED_DAYS } from './categories.js';
+import { CATEGORIES, isFoodCat, OTHER_CATS, guessCategory, defaultExpiry, freezeExpiry, isoLocal, PACKS, PACK_SOURCE, packExpiry, OPENED_DAYS } from './categories.js';
 import { parseReceipt, ocrImage } from './receipt.js';
 import { getSettings, setSetting, tipsOn, showPreset, applyShowPreset, hasOwnShow, showToHousehold, showReset } from './settings.js';
 import { initShared, HOUSEHOLD_KEYS, MEMBER_KEYS, MERGE_KEYS, mergePlan, canon, BASEK, DIRTY } from './shared.js';
@@ -537,7 +537,7 @@ function budgetState(spent, ym = ymOf(new Date())) {
   const pct = spent / s.budget, forecast = cur && day >= 5 ? spent / day * days : null;
   return { budget: s.budget, spent, pct, rest: s.budget - spent, forecast, warn: pct * 100 >= s.budgetWarnPct, over: pct >= 1, cur };
 }
-const bathOf = bal => bal.byCategory.find(c => c.category === 'Badezimmer')?.total ?? 0; // Badartikel zählen nicht zum Lebensmittel-Budget
+const bathOf = bal => Math.round(bal.byCategory.filter(c => OTHER_CATS.includes(c.category)).reduce((s, c) => s + c.total, 0) * 100) / 100; // Badezimmer, Geschenke, Technik … zählen nicht zum Lebensmittel-Budget
 function budgetBar(spent, ym) {
   const b = budgetState(spent, ym); if (!b) return '';
   return `<div class="budget ${b.over ? 'over' : b.warn ? 'warn' : ''}">
@@ -575,7 +575,7 @@ async function renderLog() {
       <div class="stat"><span class="muted">Weggeworfen</span><b>${eur(bal.wasted)}</b>${bal.hasPrev ? arrow(Math.round((bal.wasted - bal.prevWasted) * 100) / 100) : ''}</div>
     </div>
     ${drinksOn() ? (d => d ? `<p class="muted">🥤 Getränke: <b>${eur(d.total)}</b> (ohne Pfand)${drinkLevel() >= 2 && drinkKcal(rawLog, ym) ? ` · ca. ${drinkKcal(rawLog, ym)} kcal aus abgehakten Getränken` : ''}</p>` : '')(bal.byCategory.find(c => c.category === 'Getränke')) : ''}
-    ${bathOf(bal) ? `<p class="muted">🧴 Badezimmer: <b>${eur(bathOf(bal))}</b>. Ist in „Ausgegeben“ enthalten, zählt aber nicht zum Lebensmittel-Budget.</p>` : ''}
+    ${bathOf(bal) ? `<p class="muted">🧴 Kein Essen: <b>${eur(bathOf(bal))}</b> (${bal.byCategory.filter(c => OTHER_CATS.includes(c.category)).map(c => `${esc(c.category)} ${eur(c.total)}`).join(', ')}). Ist in „Ausgegeben“ enthalten, zählt aber nicht zum Lebensmittel-Budget.</p>` : ''}
     ${bal.deposit.paid || bal.deposit.back ? `<p class="muted">♻️ Pfand: ${eur(bal.deposit.paid)} bezahlt, ${eur(bal.deposit.back)} zurück (netto ${eur(bal.deposit.net)}). Ist in „Ausgegeben“ enthalten, nicht bei den Lebensmitteln.</p>` : ''}
     ${bal.hasPrev || !sh.showBalCompare ? '' : '<p class="muted">Vergleich mit dem Vormonat erscheint, sobald es Daten aus dem Vormonat gibt.</p>'}
     ${bal.hints.length && sh.showBalHints ? `<h2>Spartipps</h2><ul class="list small hints">${bal.hints.slice(0, 6).map(h => `<li><div class="main">${hintText(h)}</div></li>`).join('')}</ul>` : ''}
@@ -1006,7 +1006,7 @@ function renderCheck(open, offers, log, st, acc) {
 // Ladenweg: Reihenfolge der Abteilungen je Laden (Haushalt, über shared.js). Standard = typischer Discounter-Weg (Annahme).
 const LAYOUT_KEY = 'speisekammer.layout';
 const AISLES = ['Obst', 'Gemüse', 'Brot & Backwaren', 'Milchprodukte', 'Eier', 'Fleisch & Fisch', 'Trockenware', 'Konserven',
-  'Gewürze & Öle', 'Süßes & Snacks', 'Getränke', 'Tiefkühl', 'Badezimmer', 'Haushalt', 'Sonstiges'];
+  'Gewürze & Öle', 'Süßes & Snacks', 'Getränke', 'Tiefkühl', 'Badezimmer', 'Geschenke & Deko', 'Elektro & Technik', 'Tierbedarf', 'Büro & Schule', 'Haushalt', 'Sonstiges'];
 const loadLayouts = () => { try { return JSON.parse(localStorage.getItem(LAYOUT_KEY)) ?? {}; } catch { return {}; } };
 const layoutStore = () => getSettings().shopLayoutStore || getSettings().homeStore;
 function layoutFor(storeId = layoutStore()) {
@@ -1563,7 +1563,7 @@ function showDebug() {
   const el = $('#app-version'); if (!el) return;
   const g = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return localStorage.getItem(k); } };
   const d = g('speisekammer.dbg'), d2 = g('speisekammer.dbg2'), d3 = g('speisekammer.dbg3'), t = s => s ? String(s).slice(11, 19) : '–';
-  el.textContent = `Version v73 · Start ${t(d?.at)}: ${d?.diff?.length ? 'Server überschrieb ' + d.diff.join('; ') : 'nichts überschrieben'} · zuletzt gesendet ${t(d2?.at)} (${d2?.key?.replace('speisekammer.', '') ?? '–'}) · beim Server angekommen ${t(d3)}`;
+  el.textContent = `Version v74 · Start ${t(d?.at)}: ${d?.diff?.length ? 'Server überschrieb ' + d.diff.join('; ') : 'nichts überschrieben'} · zuletzt gesendet ${t(d2?.at)} (${d2?.key?.replace('speisekammer.', '') ?? '–'}) · beim Server angekommen ${t(d3)}`;
 }
 document.addEventListener('shared:saved', showDebug); document.addEventListener('shared:error', e => { const el = $('#app-version'); if (el) el.textContent = 'Speicherfehler: ' + e.detail.message; });
 setTimeout(showDebug, 3000);

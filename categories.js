@@ -17,7 +17,11 @@ export const CATEGORIES = {
   // Pfand wird nicht über Wörter erkannt, sondern direkt im Bon-Parser gesetzt (receipt.js)
   'Pfand':           { days: null, nonFood: true, location: 'Vorratsschrank', words: [] },
   // Nicht-Lebensmittel (Luca 24.11.): kein Essensplan, keine Zutaten, keine Lebensmittel-Ablaufwarnung
-  'Badezimmer':      { days: null, location: 'Vorratsschrank', nonFood: true, words: ['zahnpasta','zahncreme','zahnbürste','zahnseide','mundwasser','mundspül','duschgel','duschbad','shampoo','haarspülung','haarspray','haargel','conditioner','seife','deo ','deodorant','rasier','handcreme','bodylotion','körperlotion','gesichtscreme','sonnencreme','wattepad','wattestäb','tampon','damenbinde','slipeinlage','taschentücher','feuchttücher','kosmetik','nagellack','parfum','badezusatz','schaumbad'] },
+  'Badezimmer':      { days: null, location: 'Vorratsschrank', nonFood: true, own: true, words: ['zahnpasta','zahncreme','zahnbürste','zahnseide','mundwasser','mundspül','duschgel','duschbad','shampoo','haarspülung','haarspray','haargel','conditioner','seife','deo ','deodorant','rasier','handcreme','bodylotion','körperlotion','gesichtscreme','sonnencreme','wattepad','wattestäb','tampon','damenbinde','slipeinlage','taschentücher','feuchttücher','kosmetik','nagellack','parfum','badezusatz','schaumbad'] },
+  'Geschenke & Deko': { days: null, location: 'Vorratsschrank', nonFood: true, own: true, words: ['geschenkpapier','geschenk','weihnachtsdeko','weihnachtskugel','dekoration','deko ','kerze','teelicht','wunderkerze','lichterkette','adventskranz','grußkarte','glückwunschkarte','schleife','tannenbaum','christbaum','luftballon','girlande'] },
+  'Elektro & Technik': { days: null, location: 'Vorratsschrank', nonFood: true, own: true, words: ['batterie','akku','glühbirne','leuchtmittel','ladekabel','kabelbinder','hdmi','netzteil','steckdose','usb'] },
+  'Tierbedarf':      { days: null, location: 'Vorratsschrank', nonFood: true, own: true, words: ['katzenfutter','hundefutter','tierfutter','katzenstreu','vogelfutter','hundeleckerli','katzenleckerli','kauknochen','futternapf','whiskas','pedigree'] },
+  'Büro & Schule':   { days: null, location: 'Vorratsschrank', nonFood: true, own: true, words: ['kugelschreiber','filzstift','buntstift','collegeblock','schulheft','notizbuch','klebeband','tesafilm','briefumschlag','druckerpapier','kopierpapier','locher','schere','klebstoff','ordner'] },
   'Haushalt':        { days: null, location: 'Vorratsschrank', nonFood: true, words: ['spül','toilettenpapier','küchenrolle','waschmittel','müllbeutel','schwamm','tücher'] },
   // Reste gekochter Gerichte: höchstens 2 Tage im Kühlschrank (Verbraucherzentrale, Speisereste, Stand 02.12.2025)
   'Reste':           { days: 2,   location: 'Kühlschrank',    words: [] },
@@ -28,11 +32,14 @@ export const CATEGORIES = {
 export const isoLocal = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 // Nicht-Lebensmittel (Badezimmer, Haushalt, Pfand): nie im Essensplan, nie als Zutat
+// Eigene Nicht-Lebensmittel-Rubriken (zählen nicht zum Lebensmittel-Budget; Haushalt und Pfand wie bisher)
+export const OTHER_CATS = Object.entries(CATEGORIES).filter(([, d]) => d.own).map(([k]) => k);
 export const isFoodCat = c => !CATEGORIES[c]?.nonFood;
 export function guessCategory(name) {
   const n = ' ' + name.toLowerCase() + ' ';
   // Badezimmer zuerst („Mundwasser“ ist kein Getränk, „Haarspülung“ kein Spülmittel)
-  if (CATEGORIES['Badezimmer'].words.some(w => n.includes(w))) return 'Badezimmer';
+  // Danach die übrigen Nicht-Lebensmittel (Geschenke, Technik, Tierbedarf, Büro): nie als Essen einsortieren
+  for (const cat of ['Badezimmer', 'Geschenke & Deko', 'Elektro & Technik', 'Tierbedarf', 'Büro & Schule']) if (CATEGORIES[cat].words.some(w => n.includes(w))) return cat;
   // Getränke vor Obst prüfen („Orangensaft“ ist ein Getränk, kein Obst)
   if (/(saft|nektar|smoothie|sirup|schorle|limo|cola|sprudel|mineralwasser|eistee)/.test(n)) return 'Getränke';
   for (const [cat, def] of Object.entries(CATEGORIES)) {

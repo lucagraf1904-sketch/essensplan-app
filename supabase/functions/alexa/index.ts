@@ -13,7 +13,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 const SKILL = Deno.env.get('ALEXA_SKILL_ID') ?? '';
 const TZ = 'Europe/Berlin';
-const NONFOOD = ['Badezimmer', 'Haushalt', 'Pfand'];
+const NONFOOD = ['Badezimmer', 'Geschenke & Deko', 'Elektro & Technik', 'Tierbedarf', 'Büro & Schule', 'Haushalt', 'Pfand'];
 
 type Json = Record<string, any>;
 const FEATURE_NAMES: Record<string, string> = {
