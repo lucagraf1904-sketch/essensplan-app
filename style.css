@@ -35,8 +35,8 @@ button.ghost { border: none; background: none; font-size: 1.3rem; }
 .badge.expired { background: var(--red); color: #fff; }
 #warn-box .warn { background: #fff3e0; color: #7a4b00; border-radius: 12px; padding: 10px 12px; margin: 8px 0; }
 @media (prefers-color-scheme: dark) { #warn-box .warn { background: #3a2a10; color: #f3c98b; } }
-.fab { position: fixed; right: 18px; bottom: calc(84px + env(safe-area-inset-bottom)); width: 56px; height: 56px; border-radius: 50%; font-size: 1.8rem; background: var(--green); color: #fff; border: none; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
-nav { position: fixed; bottom: 0; left: 0; right: 0; display: flex; background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+.fab { z-index: 30; position: fixed; right: 18px; bottom: calc(84px + env(safe-area-inset-bottom)); width: 56px; height: 56px; border-radius: 50%; font-size: 1.8rem; background: var(--green); color: #fff; border: none; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
+nav { z-index: 40; position: fixed; bottom: 0; left: 0; right: 0; display: flex; background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
 nav button { flex: 1; border: none; border-radius: 0; background: none; display: flex; flex-direction: column; align-items: center; font-size: 1.3rem; padding: 8px 0; color: var(--muted); }
 nav button span { font-size: .75rem; }
 nav button.active { color: var(--green); }

@@ -220,3 +220,6 @@ Neue Einstellungsgruppe „🔊 Alexa“: Hauptschalter `alexaOn` plus zehn Einz
 
 ## v72: Vorrat per Wischen bearbeiten (Luca 1.12.)
 Im Vorrat: Karte nach **links** wischen zeigt „✓ Aufgebraucht“ und „🗑️ Entsorgt“ (verbucht die ganze Menge wie im Dialog: `consume(…, 'eaten'|'wasted')`, Entsorgt zählt als Verlust in der Bilanz), nach **rechts** „🛒 Einkaufsliste“ und „✏️ Bearbeiten“. Nach Aufgebraucht/Entsorgt erscheint 7 Sekunden „Rückgängig“ (`store.undoConsume` löscht den Verbrauchs-Eintrag samt Trinkzähler und stellt den Artikel wieder her). Technik: Pointer Events plus `touch-action: pan-y` (senkrecht scrollt der Browser), Geste startet erst ab 12 px und klar waagerecht, Knöpfe rasten ab ca. 60 px ein, nichts löst beim bloßen Wischen aus; Tippen auf offene Karte schließt sie. Persönlicher Schalter `swipePantry` (Einstellungen → Vorrat, Standard an). Tippen öffnet weiter den Dialog (Teilmengen, Einfrieren usw.).
+
+## v73: Navigationsleiste im Vorrat wieder sichtbar
+Seit v72 lagen die Vorrats-Karten (`.sw-body` mit z-index) über der festen Leiste unten. `nav` hat jetzt z-index 40 (Knopf „+“ 30, Meldungen 50/60).
