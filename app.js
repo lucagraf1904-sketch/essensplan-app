@@ -1152,6 +1152,20 @@ const SWITCHES = {
   '#settings-plan': [
     ['planHealthRules', 'Wochenregeln im Plan', 'Die Zahlen stellst du im Wochenplan unter „Wochenziele“ ein (Standard: 2× Fisch, höchstens 1× Rind)'],
   ],
+  '#settings-alexa': [
+    ['alexaOn', 'Alexa nutzen', 'Hauptschalter. Echo-Geräte, Skill „Meine Speisekammer“ (Anleitung: anleitung/alexa-einrichten.md). Braucht Konto und Internet.'],
+    ['_h', 'Welche Funktionen sollen mit Alexa gehen?'],
+    ['alexaToday', 'Heute-Frage', '„Was gibt es heute zu essen?“ (auch morgen)', 'alexaOn'],
+    ['alexaSteps', 'Rezept vorlesen', 'Schritt für Schritt: weiter, zurück, wiederholen; Zutaten vorlesen', 'alexaOn'],
+    ['alexaPantryAsk', 'Vorrat abfragen', '„Haben wir Milch?“', 'alexaOn'],
+    ['alexaPantryChange', 'Vorrat ändern', '„Füge Butter zum Vorrat hinzu“, „Milch ist aufgebraucht“', 'alexaOn'],
+    ['alexaExpiry', 'Ablauf-Ansage', '„Was läuft bald ab?“ (auf Zuruf, nicht von allein)', 'alexaOn'],
+    ['alexaShopping', 'Einkaufsliste per Sprache', 'Artikel hinzufügen und vorlesen', 'alexaOn'],
+    ['alexaShopSync', 'Mit der Alexa-Liste abgleichen', 'Neue Einträge in beide Richtungen, nichts wird gelöscht. Braucht Listen-Berechtigung.', 'alexaOn'],
+    ['alexaCooked', 'Gekocht-Meldung', '„Ich habe fertig gekocht“ hakt den Abend ab; die App fragt beim nächsten Öffnen nach dem Abbuchen', 'alexaOn'],
+    ['alexaTimer', 'Timer', 'Auch aus dem Rezept („Soll ich einen Timer stellen?“). Braucht Timer-Berechtigung.', 'alexaOn'],
+    ['alexaReminder', 'Abendessen-Erinnerung per Alexa', 'Auf Zuruf: „Erinnere mich ans Abendessen“. Braucht Erinnerungs-Berechtigung.', 'alexaOn'],
+  ],
   '#settings-ai': [
     ['aiOn', 'KI-Assistent nutzen', 'Chat (🤖 oben), Gericht anpassen, Fotos einlesen. Braucht Konto und Internet.'],
   ],
@@ -1196,6 +1210,21 @@ function renderNoThaw() {
     <li><div class="tip-alts">${l.map(w => `<button type="button" class="chip accepted" data-nothaw="${esc(w)}">${esc(w)} ✕</button>`).join('') || '<span class="tiny muted">Nichts eingetragen.</span>'}
       <button type="button" class="chip" id="nothaw-add">＋ Hinzufügen</button></div></li>`;
 }
+// Alexa: Koppel-Code erzeugen (Supabase), verbundene Konten zählen, trennen
+let alexaCode = null;
+async function renderAlexa(s = getSettings()) {
+  const box = $('#alexa-box'); if (!box) return;
+  if (!s.alexaOn) { box.innerHTML = '<p class="tiny muted">Schalte Alexa oben ein, um die Funktionen auszuwählen und das Echo zu verbinden.</p>'; return; }
+  if (store.mode !== 'supabase') { box.innerHTML = '<p class="tiny muted">Alexa braucht das Konto mit Supabase (nicht in der Demo). Hier kannst du schon auswählen, was du nutzen möchtest.</p>'; return; }
+  let n = '…'; try { n = await store.alexaLinks(); } catch { n = '?'; }
+  box.innerHTML = `<p class="tiny muted">Verbundene Alexa-Konten: <b>${esc(String(n))}</b>. Alle Echos eines Amazon-Kontos gehören dazu.</p>
+    ${alexaCode ? `<div class="tip"><b>Code: ${esc(alexaCode)}</b><p class="tiny">10 Minuten gültig. Sage zum Echo: „Alexa, öffne meine Speisekammer“, dann: „verbinde mit Code ${esc(alexaCode.split('').join(' '))}“.</p></div>` : ''}
+    <div class="tip-alts"><button type="button" class="chip" id="alexa-code">🔗 Code erzeugen</button>${+n > 0 ? '<button type="button" class="chip" id="alexa-unlink">Alle Verbindungen trennen</button>' : ''}</div>`;
+}
+document.addEventListener('click', async e => {
+  if (e.target.closest('#alexa-code')) { try { alexaCode = await store.alexaCode(); } catch (err) { toast('Code nicht erzeugt: ' + (err?.message ?? err)); } renderAlexa(); }
+  else if (e.target.closest('#alexa-unlink')) { try { await store.alexaUnlink(); alexaCode = null; toast('Alexa-Verbindungen getrennt.'); } catch (err) { toast('Nicht getrennt: ' + (err?.message ?? err)); } renderAlexa(); }
+});
 function renderMeds() {
   const m = loadMeds(), el = $('#settings-meds'); if (!el) return;
   if (!m.ack) {
@@ -1248,6 +1277,7 @@ function renderSummaries(s) {
     pantry: join([`Warnung ${WARN_DAYS} ${WARN_DAYS === 1 ? 'Tag' : 'Tage'} vorher`, on(s.askFreeze, 'Einfrier-Frage'), on(s.shopSuggestions, 'Wieder kaufen')]),
     tips: s.tips ? 'An' : 'Aus',
     ai: s.aiOn !== false ? 'An' : 'Aus',
+    alexa: s.alexaOn ? `An, ${['alexaToday', 'alexaSteps', 'alexaPantryAsk', 'alexaPantryChange', 'alexaExpiry', 'alexaShopping', 'alexaShopSync', 'alexaCooked', 'alexaTimer', 'alexaReminder'].filter(k => s[k] !== false).length} von 10 Funktionen` : 'Aus',
     show: { minimal: 'Minimal: nur das Nötigste', normal: 'Normal', alles: 'Alles anzeigen', eigene: 'Eigene Auswahl' }[showPreset(s)],
     drinks: { off: 'Aus', a: 'A: Vorrat + Bilanz', b: 'B: + kcal', c: 'C: + Trinkzähler' }[s.drinks] ?? 'A: Vorrat + Bilanz',
     plan: join([s.planHealthRules ? 'Wochenregeln an' : 'Wochenregeln aus', (s.planExclude ?? []).length ? `${s.planExclude.length} ausgeschlossen` : null]),
@@ -1320,6 +1350,7 @@ function renderSettings() {
   $('#settings-me').insertAdjacentHTML('afterbegin', `<li class="switch-row"><span class="main">Dein Name<br><small class="muted">Für den Dienstplan, z. B. „Luca“</small></span>
     <button type="button" class="chip" id="me-name">${s.myName ? esc(s.myName) + ' ✎' : 'Eintragen'}</button></li>`);
   renderWeight($('#weight-box'), s.weightOn);
+  renderAlexa(s);
   $('#settings-plan').insertAdjacentHTML('beforeend', renderExcludes() + renderNoThaw());
   renderMeds();
   const pre = showPreset(s);
@@ -1374,7 +1405,7 @@ $('#tab-kitchen').addEventListener('click', async e => {
 // Speichern-Knopf: der Serverstand wird vollständig mit dem jetzigen App-Stand überschrieben (Luca 24.11.).
 // Ist der Server seit meinem letzten Abgleich vom anderen Handy verändert worden, wird vorher gewarnt.
 const KEY_NAMES = { 'speisekammer.hhSettings': 'Einstellungen für alle', 'speisekammer.minStock': 'Mindestbestand', 'speisekammer.minPending': 'Mindestbestand (offen)', 'speisekammer.parts': 'Teilmengen', 'speisekammer.recHidden': 'Ausgeblendete Vorschläge',
-  'speisekammer.utensils': 'Utensilien', warnDays: 'Warntage', 'speisekammer.offers': 'Angebote', 'speisekammer.acceptedOffers': 'Angenommene Angebote', 'speisekammer.shopping': 'Einkaufsliste', 'speisekammer.recipes': 'Gerichte', 'speisekammer.plan': 'Essensplan',
+  'speisekammer.utensils': 'Utensilien', warnDays: 'Warntage', 'speisekammer.offers': 'Angebote', 'speisekammer.acceptedOffers': 'Angenommene Angebote', 'speisekammer.shopping': 'Einkaufsliste', 'speisekammer.recipes': 'Gerichte', 'speisekammer.alexaDigest': 'Plan für Alexa', 'speisekammer.plan': 'Essensplan',
   'speisekammer.shifts': 'Dienstplan', 'speisekammer.shiftConf': 'Schichtzeiten', 'speisekammer.layout': 'Ladenlayout', 'speisekammer.settings': 'Persönliche Einstellungen', 'speisekammer.weight': 'Gewicht' };
 async function saveAllNow(btn, showBudget = false) {
   if (store.mode !== 'supabase') return toast('Ohne Supabase liegt alles nur auf diesem Gerät, es ist gespeichert ✓');
@@ -1462,7 +1493,7 @@ function showDebug() {
   const el = $('#app-version'); if (!el) return;
   const g = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return localStorage.getItem(k); } };
   const d = g('speisekammer.dbg'), d2 = g('speisekammer.dbg2'), d3 = g('speisekammer.dbg3'), t = s => s ? String(s).slice(11, 19) : '–';
-  el.textContent = `Version v70 · Start ${t(d?.at)}: ${d?.diff?.length ? 'Server überschrieb ' + d.diff.join('; ') : 'nichts überschrieben'} · zuletzt gesendet ${t(d2?.at)} (${d2?.key?.replace('speisekammer.', '') ?? '–'}) · beim Server angekommen ${t(d3)}`;
+  el.textContent = `Version v71 · Start ${t(d?.at)}: ${d?.diff?.length ? 'Server überschrieb ' + d.diff.join('; ') : 'nichts überschrieben'} · zuletzt gesendet ${t(d2?.at)} (${d2?.key?.replace('speisekammer.', '') ?? '–'}) · beim Server angekommen ${t(d3)}`;
 }
 document.addEventListener('shared:saved', showDebug); document.addEventListener('shared:error', e => { const el = $('#app-version'); if (el) el.textContent = 'Speicherfehler: ' + e.detail.message; });
 setTimeout(showDebug, 3000);

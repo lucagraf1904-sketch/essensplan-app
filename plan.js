@@ -40,8 +40,35 @@ function savePlan(p) {
   const oldDays = loadPlan()?.days ?? [];
   for (const d of p.days) { const o = oldDays.find(x => x.date === d.date); d.t = o && stable(o) === stable(d) ? (o.t ?? 0) : Date.now(); }
   localStorage.setItem(PLAN_KEY, JSON.stringify(p));
+  try { syncDigest(p); } catch (e) { console.warn('Alexa-Plan', e); }
   // Für pünktliche Push-Erinnerungen (Edge Function „reminders“ liest meal_plan)
   ctx?.store?.savePlanRows?.(p.days.map(d => { const m = mealOf(d); return { date: d.date, title: m.title, method: m.method, minutes: m.min, status: d.status }; })).catch?.(e => console.warn('Plan-Abgleich', e));
+}
+// Plan für Alexa (Edge Function „alexa“ liest speisekammer.alexaDigest): 8 Tage mit Gericht, Dauer, Schritten, Zutaten.
+const DIGEST_KEY = 'speisekammer.alexaDigest';
+function syncDigest(p = loadPlan()) {
+  if (!p?.days) return;
+  const s = getSettings(), t0 = isoLocal(), t1 = addDays(t0, 8);
+  const days = p.days.filter(d => d.date >= t0 && d.date <= t1).map(d => {
+    const m = mealOf(d), r = d.leftover ? null : recipe(d.dinner);
+    return { date: d.date, title: m.title, min: m.min || 0, method: m.method || '', status: d.status,
+      steps: (r?.steps ?? []).slice(0, 40).map(x => String(x).slice(0, 400)), need: d.leftover ? [] : needOf(d, r).map(([, n]) => n) };
+  });
+  const dg = { days, dinnerAt: s.dinnerAt, dinnerAuto: s.dinnerAuto !== false };
+  const cur = localStorage.getItem(DIGEST_KEY), next = JSON.stringify(dg);
+  if (cur !== next) localStorage.setItem(DIGEST_KEY, next);
+}
+// Von Alexa als gekocht gemeldet (usedPending): einmal nach den verbrauchten Zutaten fragen, wie beim Antippen von „Gekocht“
+let pendBusy = false;
+async function handlePending() {
+  const p = loadPlan(); if (pendBusy || !p?.days?.some(d => d.usedPending)) return;
+  pendBusy = true;
+  try {
+    const todo = p.days.filter(d => d.usedPending);
+    for (const d of todo) delete d.usedPending;
+    savePlan(p);
+    for (const d of todo) { const r = d.leftover ? null : recipe(d.dinner); if (!r) continue; markCooked(r.id, d.date); await askUsed(needOf(d, r)); }
+  } finally { pendBusy = false; }
 }
 // Tiefkühlware, die aufgetaut werden muss (nicht: Fischstäbchen, Pommes … laut Einstellung „noThaw“)
 const noThawWord = n => (getSettings().noThaw ?? []).find(w => String(n ?? '').toLowerCase().includes(w));
@@ -212,6 +239,8 @@ export async function render() {
   const el = $('#tab-plan'); if (!el || !ctx) return;
   [items, offers] = await Promise.all([foodItems(), ctx.allOffers().catch(() => [])]);
   const s = getSettings();
+  try { syncDigest(); } catch { /* Alexa-Plan ist Beiwerk */ }
+  handlePending().catch(() => {});
   el.innerHTML = `<h2>Essensplan</h2>${tabsHtml(s)}<div id="plan-body"></div>`;
   const body = $('#plan-body');
   if (view === 'recipes') return renderRecipes(body);

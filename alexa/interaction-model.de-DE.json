@@ -1,0 +1,246 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "meine speisekammer",
+      "intents": [
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NavigateHomeIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NextIntent",
+          "samples": [
+            "weiter",
+            "nächster schritt",
+            "und weiter"
+          ]
+        },
+        {
+          "name": "AMAZON.PreviousIntent",
+          "samples": [
+            "zurück",
+            "vorheriger schritt"
+          ]
+        },
+        {
+          "name": "AMAZON.RepeatIntent",
+          "samples": [
+            "wiederholen",
+            "noch einmal",
+            "nochmal"
+          ]
+        },
+        {
+          "name": "AMAZON.StartOverIntent",
+          "samples": [
+            "von vorne",
+            "noch einmal von vorn"
+          ]
+        },
+        {
+          "name": "AMAZON.YesIntent",
+          "samples": [
+            "ja",
+            "ja bitte"
+          ]
+        },
+        {
+          "name": "AMAZON.NoIntent",
+          "samples": [
+            "nein",
+            "nein danke"
+          ]
+        },
+        {
+          "name": "HeuteIntent",
+          "samples": [
+            "was gibt es heute zu essen",
+            "was gibt es heute",
+            "was koche ich heute",
+            "was gibt es zum abendessen",
+            "was steht heute auf dem plan"
+          ]
+        },
+        {
+          "name": "MorgenIntent",
+          "samples": [
+            "was gibt es morgen zu essen",
+            "was gibt es morgen",
+            "was koche ich morgen"
+          ]
+        },
+        {
+          "name": "RezeptStartIntent",
+          "samples": [
+            "lies das rezept vor",
+            "lies mir das rezept vor",
+            "starte das rezept",
+            "koche mit mir",
+            "rezept starten"
+          ]
+        },
+        {
+          "name": "ZutatenIntent",
+          "samples": [
+            "welche zutaten brauche ich",
+            "lies die zutaten vor",
+            "was brauche ich für heute"
+          ]
+        },
+        {
+          "name": "VorratFragenIntent",
+          "samples": [
+            "haben wir {artikel}",
+            "haben wir noch {artikel}",
+            "ist noch {artikel} da",
+            "wie viel {artikel} haben wir"
+          ],
+          "slots": [
+            {
+              "name": "artikel",
+              "type": "AMAZON.SearchQuery"
+            }
+          ]
+        },
+        {
+          "name": "AblaufIntent",
+          "samples": [
+            "was läuft bald ab",
+            "was muss weg",
+            "was läuft ab",
+            "was muss ich bald verbrauchen"
+          ]
+        },
+        {
+          "name": "VorratHinzuIntent",
+          "samples": [
+            "füge {artikel} zum vorrat hinzu",
+            "lege {artikel} in den vorrat",
+            "wir haben {artikel} gekauft"
+          ],
+          "slots": [
+            {
+              "name": "artikel",
+              "type": "AMAZON.SearchQuery"
+            }
+          ]
+        },
+        {
+          "name": "VorratVerbrauchtIntent",
+          "samples": [
+            "{artikel} ist aufgebraucht",
+            "{artikel} ist alle",
+            "wir haben {artikel} verbraucht",
+            "buche {artikel} ab"
+          ],
+          "slots": [
+            {
+              "name": "artikel",
+              "type": "AMAZON.SearchQuery"
+            }
+          ]
+        },
+        {
+          "name": "EinkaufHinzuIntent",
+          "samples": [
+            "setze {artikel} auf die einkaufsliste",
+            "füge {artikel} zur einkaufsliste hinzu",
+            "schreibe {artikel} auf die einkaufsliste"
+          ],
+          "slots": [
+            {
+              "name": "artikel",
+              "type": "AMAZON.SearchQuery"
+            }
+          ]
+        },
+        {
+          "name": "EinkaufLesenIntent",
+          "samples": [
+            "was steht auf der einkaufsliste",
+            "lies die einkaufsliste vor",
+            "was müssen wir kaufen"
+          ]
+        },
+        {
+          "name": "EinkaufAbgleichIntent",
+          "samples": [
+            "gleiche die einkaufsliste ab",
+            "gleiche die listen ab",
+            "synchronisiere die einkaufsliste"
+          ]
+        },
+        {
+          "name": "GekochtIntent",
+          "samples": [
+            "ich habe fertig gekocht",
+            "wir haben gekocht",
+            "das essen ist fertig",
+            "fertig gekocht"
+          ]
+        },
+        {
+          "name": "TimerIntent",
+          "samples": [
+            "stelle einen timer auf {dauer}",
+            "timer für {dauer}",
+            "timer auf {dauer}",
+            "starte einen timer für {dauer}"
+          ],
+          "slots": [
+            {
+              "name": "dauer",
+              "type": "AMAZON.DURATION"
+            }
+          ]
+        },
+        {
+          "name": "ErinnerungIntent",
+          "samples": [
+            "erinnere mich ans abendessen",
+            "erinnere mich ans kochen",
+            "abendessen erinnerung"
+          ]
+        },
+        {
+          "name": "FunktionenIntent",
+          "samples": [
+            "was kannst du",
+            "welche funktionen gibt es"
+          ]
+        },
+        {
+          "name": "VerbindenIntent",
+          "samples": [
+            "verbinde mit code {code}",
+            "koppeln mit code {code}",
+            "der code ist {code}"
+          ],
+          "slots": [
+            {
+              "name": "code",
+              "type": "AMAZON.FOUR_DIGIT_NUMBER"
+            }
+          ]
+        }
+      ],
+      "types": []
+    }
+  }
+}

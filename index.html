@@ -88,7 +88,7 @@
     <section id="tab-kitchen" class="tab">
       <h2>Einstellungen</h2>
       <p class="muted tiny">Bereich antippen zum Öffnen.</p>
-      <p class="tiny muted" id="app-version">Version v70</p>
+      <p class="tiny muted" id="app-version">Version v71</p>
       <button type="button" class="primary" data-save-all>💾 Jetzt speichern und mit dem Server abgleichen</button>
       <button type="button" class="chip" id="onb-restart">🧭 Einrichtung wiederholen (Kennenlernen und Bestandsaufnahme)</button>
       <details class="set-group" data-group="show">
@@ -136,6 +136,11 @@
         <summary><span class="set-ico">🤖</span><span class="set-title">KI-Assistent<small id="sum-ai"></small></span></summary>
         <ul id="settings-ai" class="list settings"></ul>
         <p class="tiny muted">Chat, Gerichte anpassen und Fotos einlesen laufen über kostenlose KI-Dienste (Text: Cloudflare, Fotos: Mistral). Gesundheitsangaben gehen nur mit, wenn du es bei der einzelnen Anfrage antippst. Fotos gehen nie zusammen mit Gesundheitsangaben weg. Pro Haushalt und Tag sind 40 Text- und 10 Foto-Anfragen möglich.</p>
+      </details>
+      <details class="set-group" data-group="alexa">
+        <summary><span class="set-ico">🔊</span><span class="set-title">Alexa<small id="sum-alexa"></small></span></summary>
+        <ul id="settings-alexa" class="list settings"></ul>
+        <div id="alexa-box"></div>
       </details>
       <details class="set-group" data-group="tips">
         <summary><span class="set-ico">💡</span><span class="set-title">Tipps &amp; Hinweise<small id="sum-tips"></small></span></summary>

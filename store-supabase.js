@@ -175,6 +175,9 @@ export const supabaseStore = {
     const { data: { session } } = await sb.auth.getSession();
     return { me: session?.user.id, people: must(people), days: must(rows) };
   },
+  async alexaCode() { return must(await sb.rpc('alexa_make_code')); },
+  async alexaLinks() { return must(await sb.from('alexa_links').select('created_at')).length; },
+  async alexaUnlink() { must(await sb.rpc('alexa_unlink_all')); },
   async healthToken() { return must(await sb.from('health_tokens').select('label, share_household, last_used_at').maybeSingle()); },
   async createHealthToken(label) { return must(await sb.rpc('create_health_token', { p_label: label })); },
   async setHealthShare(on) { must(await sb.from('health_tokens').update({ share_household: on }).not('user_id', 'is', null)); },
