@@ -3,6 +3,8 @@
 Nach jedem Merge in `main` führt GitHub selbst aus, was bisher von Hand nötig war:
 - `supabase/budget.sql` im SQL Editor ausführen → macht jetzt die Automatik, wenn sich die Datei geändert hat
 - Edge Function `ai` neu deployen → macht jetzt die Automatik, wenn sich `supabase/functions/ai/` geändert hat
+- Speisekammer-Functions neu deployen (seit 1.12.): `reminders` → Adresse `dynamic-handler`, `offers` → `quick-action`, `recipe-import` → `smooth-worker`, `alexa` → `alexa` (jeweils mit „Verify JWT“ aus). Dazu läuft `supabase/alexa.sql` mit in der Datenbank-Stufe.
+- Nicht automatisch: Function-Secrets (z. B. `ALEXA_SKILL_ID`, VAPID-Schlüssel) trägst du weiter im Supabase-Dashboard unter Edge Functions → Secrets ein.
 
 Die Datei dafür ist `.github/workflows/supabase-update.yml`. Dafür braucht GitHub **zwei Zugangsdaten**, die du einmal als geschützte „Secrets“ hinterlegst. Secrets sind verschlüsselt, auch du kannst sie danach nicht mehr lesen, nur ersetzen.
 

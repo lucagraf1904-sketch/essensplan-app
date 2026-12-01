@@ -1,6 +1,9 @@
 # Supabase automatisch aktualisieren, sobald Änderungen in main landen (z. B. nach dem Merge eines Pull Requests).
 #   1. Datenbank: supabase/budget.sql ausführen (wiederholbar, löscht keine Daten), als ein Block: bei einem Fehler wird nichts geändert.
 #   2. KI-Funktion: supabase/functions/ai neu deployen.
+#   3. Speisekammer-Functions (reminders → dynamic-handler, offers → quick-action, recipe-import → smooth-worker, alexa) neu deployen;
+#      die Adressen (Slugs) sind die, die das Dashboard beim Anlegen vergeben hat und die die App aufruft.
+#   Außerdem: supabase/alexa.sql (wiederholbar) mit in der Datenbank-Stufe.
 # Einrichtung (einmalig): anleitung/automatik-setup.md. Fehlen die Secrets, wird der jeweilige Schritt nur übersprungen.
 name: Supabase aktualisieren
 
@@ -10,6 +13,11 @@ on:
     paths:
       - 'supabase/budget.sql'
       - 'supabase/functions/ai/**'
+      - 'supabase/alexa.sql'
+      - 'supabase/functions/reminders/**'
+      - 'supabase/functions/offers/**'
+      - 'supabase/functions/recipe-import/**'
+      - 'supabase/functions/alexa/**'
       - '.github/workflows/supabase-update.yml'
   workflow_dispatch: # „Run workflow“ im Tab Actions: alles einmal von Hand ausführen
 
@@ -30,6 +38,7 @@ jobs:
     outputs:
       db: ${{ steps.diff.outputs.db }}
       ai: ${{ steps.diff.outputs.ai }}
+      fn: ${{ steps.diff.outputs.fn }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,7 +47,7 @@ jobs:
         name: Was hat sich geändert?
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] || ! git rev-parse -q --verify HEAD~1 >/dev/null; then
-            echo "db=true" >> "$GITHUB_OUTPUT"; echo "ai=true" >> "$GITHUB_OUTPUT"; exit 0
+            echo "db=true" >> "$GITHUB_OUTPUT"; echo "ai=true" >> "$GITHUB_OUTPUT"; echo "fn=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           # Bei einem Merge mehrere Commits: gegen den Stand vor dem Push vergleichen
           BASE="${{ github.event.before }}"
@@ -48,7 +57,8 @@ jobs:
           fi
           CHANGED=$(git diff --name-only "$BASE" HEAD)
           echo "$CHANGED"
-          echo "db=$(echo "$CHANGED" | grep -qE '^(supabase/budget\.sql|\.github/workflows/supabase-update\.yml)$' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "db=$(echo "$CHANGED" | grep -qE '^(supabase/budget\.sql|supabase/alexa\.sql|\.github/workflows/supabase-update\.yml)$' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "fn=$(echo "$CHANGED" | grep -qE '^(supabase/functions/(reminders|offers|recipe-import|alexa)/|\.github/workflows/supabase-update\.yml$)' && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "ai=$(echo "$CHANGED" | grep -qE '^(supabase/functions/ai/|\.github/workflows/supabase-update\.yml$)' && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
   database:
@@ -93,12 +103,12 @@ jobs:
             echo "::error title=Keine Verbindung zur Datenbank::Adresse in SUPABASE_DB_URL prüfen: „Session pooler“ (Port 5432) verwenden, nicht „Direct connection“, und das Passwort muss stimmen. Siehe anleitung/automatik-setup.md."
             exit 1
           fi
-      - name: budget.sql ausführen (alles oder nichts)
+      - name: budget.sql und alexa.sql ausführen (alles oder nichts)
         if: steps.check.outputs.ok == 'true'
         # lock_timeout: Hält eine andere Verbindung (z. B. eine offene Abfrage im SQL Editor) eine Tabelle fest, nach 30 s abbrechen statt ewig zu warten.
         run: |
           if ! timeout 300 psql "$SUPABASE_DB_URL" -w --no-psqlrc -v ON_ERROR_STOP=1 --single-transaction -q \
-               -c "set lock_timeout = '30s'" -c "set statement_timeout = '4min'" -f supabase/budget.sql </dev/null; then
+               -c "set lock_timeout = '30s'" -c "set statement_timeout = '4min'" -f supabase/budget.sql -f supabase/alexa.sql </dev/null; then
             echo "::error title=budget.sql nicht ausgeführt::Es wurde nichts geändert (alles oder nichts). Bei „lock timeout“: offene Abfragen im Supabase SQL Editor schließen und „Run workflow“ erneut starten. Sonst die Fehlermeldung oben weitergeben."
             exit 1
           fi
@@ -136,3 +146,44 @@ jobs:
       - name: Ergebnis
         if: steps.check.outputs.ok == 'true'
         run: echo "::notice title=KI-Funktion deployt::supabase/functions/ai ist live."
+
+  speisekammer-functions:
+    needs: changes
+    if: needs.changes.outputs.fn == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Secret vorhanden?
+        id: check
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::notice title=Functions nicht deployt::Secret SUPABASE_ACCESS_TOKEN fehlt. Einrichtung: anleitung/automatik-setup.md."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: supabase/setup-cli@v1
+        if: steps.check.outputs.ok == 'true'
+        with:
+          version: 3.4.0
+      - name: Functions deployen (Ordner → Adresse im Dashboard)
+        if: steps.check.outputs.ok == 'true'
+        # Die Ordner heißen anders als die Adressen, die das Dashboard vergeben hat: Der Inhalt wird unter der Adresse deployt, die die App aufruft.
+        # --no-verify-jwt: Cron, Alexa und die Funktionen prüfen selbst (Geheimnis-Header, Skill-ID); so ist es bei euch eingestellt.
+        run: |
+          deploy() {
+            rm -rf "$RUNNER_TEMP/sbw" && mkdir -p "$RUNNER_TEMP/sbw/supabase/functions/$2"
+            cp -r "supabase/functions/$1/." "$RUNNER_TEMP/sbw/supabase/functions/$2/"
+            ( cd "$RUNNER_TEMP/sbw" && supabase init --force </dev/null >/dev/null 2>&1 || true
+              supabase functions deploy "$2" --remote="$SUPABASE_PROJECT_REF" --use-api --no-verify-jwt --yes ) \
+              && echo "::notice title=Deployt::$1 → $2" || { echo "::error title=Deploy fehlgeschlagen::$1 → $2"; FAIL=1; }
+          }
+          FAIL=0
+          deploy reminders dynamic-handler
+          deploy offers quick-action
+          deploy recipe-import smooth-worker
+          deploy alexa alexa
+          exit $FAIL
