@@ -125,6 +125,20 @@ export const supabaseStore = {
 
   async consume(id, qty, type) { must(await sb.rpc('consume_item', { p_id: id, p_qty: qty, p_type: type })); },
 
+  async undoConsume(snap, since) {
+    // Rückgängig nach „Aufgebraucht/Entsorgt“: neuesten Verbrauchs-Eintrag (und Trinkzähler) löschen, Artikel wiederherstellen
+    const from = new Date(Date.parse(since) - 120000).toISOString();
+    for (const types of [['eaten', 'wasted'], ['drink']]) {
+      const r = must(await sb.from('log').select('id').eq('household_id', household.id).eq('item_name', snap.name).in('type', types).gte('at', from).order('at', { ascending: false }).limit(1));
+      if (r[0]) must(await sb.from('log').delete().eq('id', r[0].id));
+    }
+    const row = { name: snap.name, size: snap.size || null, qty: snap.qty, unit: snap.unit, category: snap.category, location: snap.location,
+      expiry: snap.expiry || null, price: snap.price ?? null, frozen_at: snap.frozenAt || null, orig_expiry: snap.origExpiry || null,
+      barcode: snap.barcode || null, nutrition: snap.nutrition || null, pack: snap.pack || null, opened_at: snap.openedAt || null };
+    const ex = must(await sb.from('items').select('id').eq('id', snap.id));
+    if (ex.length) must(await sb.from('items').update(row).eq('id', snap.id));
+    else must(await sb.from('items').insert({ ...row, id: snap.id, household_id: household.id, ...(snap.addedAt ? { added_at: snap.addedAt } : {}) }));
+  },
   async addLog(entry) { must(await sb.from('log').insert(fromLog(entry))); },
 
   async listLog() { return must(await sb.from('log').select('*').order('at', { ascending: false }).limit(1000)).map(toLog); },

@@ -7,6 +7,7 @@ export const DEFAULT_SETTINGS = {
   // Alexa (Luca 1.12.): Hauptschalter aus, einzelne Funktionen vorbelegt an. Haushalt; die Edge Function „alexa“ liest diese Werte.
   alexaOn: false, alexaToday: true, alexaSteps: true, alexaPantryAsk: true, alexaPantryChange: true, alexaShopping: true,
   alexaShopSync: true, alexaCooked: true, alexaTimer: true, alexaReminder: true, alexaExpiry: true,
+  swipePantry: true,     // Vorrat: nach links wischen = Entsorgt/Aufgebraucht, nach rechts = Einkaufsliste/Bearbeiten (Luca 1.12., persönlich)
   aiOn: true,            // KI-Assistent (Edge Function „ai“): Chat, Gericht anpassen, Fotos einlesen
   tips: true,            // Hauptschalter für alle Tipps und Hinweise
   tipsBread: true,       // Brot, Mehl, Frühstück
@@ -80,7 +81,7 @@ export function tipsOn(topic) {
 export const SHOW_KEYS = ['showQty','showCategory','showLocation','showPack','showOpened','showFrozenDetail','showExpiryBadge','showExpiryDate','showPrice','showWarnBox',
   'showGoodNote','showOfferTags','showDeals','showCheck','showBalHints','showBalCompare','showUnitPrice','showWaste','tips','shopSuggestions'];
 // Persönlich (pro Person): Anzeige, Tipps, Gesundheit, Erinnerungszeiten, Trinkzähler, Gewicht, Dienstplan-Rahmen
-export const PERSONAL_KEYS = [...SHOW_KEYS, 'tipsBread', 'tipsProduce', 'tipsProcessed', 'tipsMeat', 'health',
+export const PERSONAL_KEYS = [...SHOW_KEYS, 'swipePantry', 'tipsBread', 'tipsProduce', 'tipsProcessed', 'tipsMeat', 'health',
   'remindExpiry', 'expiryTime', 'remindDinner', 'dinnerTime', 'dinnerAuto', 'glassMl', 'drinkGoalMl',
   'askEatenBf', 'eatenBfTime', 'askEatenDin', 'eatenDinTime', 'weightOn', 'myName', 'shiftsOn', 'shiftTips', 'workNoFridge', 'workNoMicrowave'];
 const MINIMAL_ON = ['showQty', 'showExpiryBadge', 'showWarnBox'];

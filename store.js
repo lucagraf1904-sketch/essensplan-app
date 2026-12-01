@@ -53,6 +53,17 @@ export const localStore = {
     save(db);
   },
 
+  async undoConsume(snap, since) {
+    // Rückgängig nach „Aufgebraucht/Entsorgt“: neuesten Verbrauchs-Eintrag (und Trinkzähler) löschen, Artikel wiederherstellen
+    const db = load();
+    for (const types of [['eaten', 'wasted'], ['drink']]) {
+      const k = db.log.map((l, i) => [l, i]).filter(([l]) => l.itemName === snap.name && types.includes(l.type) && l.at >= since).sort((a, b) => b[0].at.localeCompare(a[0].at))[0];
+      if (k) db.log.splice(k[1], 1);
+    }
+    const i = db.items.findIndex(x => x.id === snap.id);
+    if (i >= 0) db.items[i] = { ...db.items[i], qty: snap.qty, price: snap.price ?? null }; else db.items.push({ ...snap });
+    save(db);
+  },
   async addLog(entry) {
     const db = load();
     db.log.push({ id: uid(), at: new Date().toISOString(), ...entry });

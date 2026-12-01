@@ -91,9 +91,12 @@ async function renderPantry(useCache) {
     sh.showPrice && i.price != null && eur(i.price),
     sh.showExpiryDate && i.expiry && !i.frozenAt && `bis ${fmtDate(i.expiry)}`,
   ].filter(Boolean).join(' · ');
+  const swipe = sh.swipePantry !== false;
   $('#pantry-list').innerHTML = shown.map(i => `
-    <li data-id="${i.id}">
-      <div class="main">
+    <li data-id="${i.id}" ${swipe ? 'class="swipe"' : ''}>
+      ${swipe ? `<div class="sw-actions sw-start"><button type="button" class="sw-act sw-shop" data-sw="shop">🛒<span>Einkaufsliste</span></button><button type="button" class="sw-act sw-edit" data-sw="edit">✏️<span>Bearbeiten</span></button></div>
+      <div class="sw-actions sw-end"><button type="button" class="sw-act sw-eaten" data-sw="eaten">✓<span>Aufgebraucht</span></button><button type="button" class="sw-act sw-wasted" data-sw="wasted">🗑️<span>Entsorgt</span></button></div>` : ''}
+      <div class="${swipe ? 'sw-body' : 'li-body'}"><div class="main">
         <div class="name">${esc(i.name)}${i.frozenAt && !sh.showFrozenDetail ? ' ❄️' : ''}</div>
         ${metaFor(i) ? `<div class="meta">${metaFor(i)}</div>` : ''}
         ${sh.showOpened && drinksOn() && i.openedAt ? `<div class="meta">🥤 Geöffnet am ${fmtDate(i.openedAt)} · gekühlt ca. ${OPENED_DAYS} Tage (Richtwert)</div>` : ''}
@@ -102,6 +105,7 @@ async function renderPantry(useCache) {
         <div class="meta frozen-meta"><b>❄️ Tiefkühl bis ${fmtDate(i.expiry)}</b> · eingefroren ${fmtDate(i.frozenAt)}</div>` : ''}
       </div>
       ${sh.showExpiryBadge ? expiryBadge(daysLeft(i.expiry), !!i.frozenAt) : ''}
+      </div>
     </li>`).join('');
   $('#pantry-empty').classList.toggle('hidden', items.length > 0);
   if (!shown.length && items.length) $('#pantry-list').innerHTML = `<li class="muted">Nichts gefunden für „${esc($('#search').value)}“${loc ? ' in ' + esc(loc) : ''}.</li>`;
@@ -121,10 +125,75 @@ $('#search').addEventListener('input', () => renderPantry(true));
 document.addEventListener('click', e => { if (e.target.id === 'freezer-open') { $('#filter-loc').value = 'Gefrierschrank'; renderPantry(); } });
 $('#filter-loc').addEventListener('change', renderPantry);
 
+// ---------- Wischen im Vorrat (Luca 1.12.) ----------
+// Pointer Events + CSS touch-action: pan-y: senkrecht scrollt der Browser, waagerecht gehört der Geste. Erst ab 12 px und
+// klar waagerecht (1,5-fach) startet sie; Knöpfe rasten ein (ab 60 px), nichts löst beim bloßen Wischen aus.
+const SWW = 76; // Breite eines Knopfs
+let swOpen = null, swLast = 0, swG = null;
+function swClose(except) {
+  if (!swOpen || swOpen === except) return;
+  const b = swOpen.querySelector('.sw-body'); if (b) { b.style.transition = ''; b.style.transform = ''; }
+  swOpen.classList.remove('sw-l', 'sw-r'); swOpen = null;
+}
+const pl = $('#pantry-list');
+pl.addEventListener('pointerdown', e => {
+  if (!getSettings().swipePantry && getSettings().swipePantry !== undefined) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  const li = e.target.closest('li.swipe'); if (!li || e.target.closest('.sw-act')) { return; }
+  swClose(li);
+  swG = { li, id: e.pointerId, x: e.clientX, y: e.clientY, mode: null, w: 0,
+    base: li.classList.contains('sw-l') ? -2 * SWW : li.classList.contains('sw-r') ? 2 * SWW : 0 };
+});
+pl.addEventListener('pointermove', e => {
+  const g = swG; if (!g || e.pointerId !== g.id) return;
+  const dx = e.clientX - g.x, dy = e.clientY - g.y;
+  if (!g.mode) {
+    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { swG = null; return; }
+    if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    g.mode = 'x'; g.body = g.li.querySelector('.sw-body'); g.body.style.transition = 'none';
+    try { g.body.setPointerCapture(e.pointerId); } catch { /* egal */ }
+  }
+  g.w = Math.max(-2 * SWW, Math.min(2 * SWW, g.base + dx));
+  g.body.style.transform = `translateX(${g.w}px)`;
+});
+const swEnd = e => {
+  const g = swG; if (!g || e.pointerId !== g.id) return; swG = null;
+  if (g.mode !== 'x') return;
+  swLast = Date.now();
+  g.body.style.transition = '';
+  g.li.classList.remove('sw-l', 'sw-r'); swOpen = null;
+  if (e.type !== 'pointercancel' && g.w < -SWW * 0.8) { g.li.classList.add('sw-l'); swOpen = g.li; g.body.style.transform = `translateX(${-2 * SWW}px)`; }
+  else if (e.type !== 'pointercancel' && g.w > SWW * 0.8) { g.li.classList.add('sw-r'); swOpen = g.li; g.body.style.transform = `translateX(${2 * SWW}px)`; }
+  else g.body.style.transform = '';
+};
+pl.addEventListener('pointerup', swEnd); pl.addEventListener('pointercancel', swEnd);
+// Kurze Meldung mit „Rückgängig“
+function undoToast(msg, fn) {
+  let t = document.getElementById('undo-toast');
+  if (!t) { t = document.createElement('div'); t.id = 'undo-toast'; document.body.appendChild(t); }
+  t.innerHTML = `<span></span><button type="button">Rückgängig</button>`; t.firstChild.textContent = msg;
+  t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 7000);
+  t.querySelector('button').onclick = async () => { t.classList.remove('show'); clearTimeout(t._h); try { await fn(); } catch (err) { toast('Rückgängig ging nicht: ' + (err?.message ?? err)); } };
+}
+async function swAct(li, kind) {
+  const it = (await store.listItems()).find(i => i.id === li.dataset.id); swClose(); if (!it) return;
+  if (kind === 'edit') return openItem(it);
+  if (kind === 'shop') { const ok = addShop(it.name); toast(ok ? `🛒 ${it.name} steht auf der Einkaufsliste.` : `${it.name} steht schon auf der Liste.`); return; }
+  const snap = JSON.parse(JSON.stringify(it)), since = new Date().toISOString();
+  await store.consume(it.id, it.qty, kind);
+  if (kind === 'eaten' && drinkLevel() >= 2) await logDrinkKcal(it, it.qty);
+  await renderPantry();
+  undoToast(kind === 'eaten' ? `✓ ${it.name} aufgebraucht` : `🗑️ ${it.name} entsorgt (zählt als Verlust)`, async () => {
+    await store.undoConsume(snap, since); await renderPantry(); document.dispatchEvent(new Event('pantry:changed'));
+  });
+}
 // Tippen auf Artikel → Verbrauch abhaken
 let current = null;
 $('#pantry-list').addEventListener('click', async e => {
   const li = e.target.closest('li[data-id]'); if (!li) return;
+  if (e.target.closest('.sw-act')) return swAct(li, e.target.closest('.sw-act').dataset.sw);
+  if (Date.now() - swLast < 400) return;       // Ende einer Wischgeste ist kein Tippen
+  if (swOpen) { swClose(); return; }            // Tippen schließt offene Knöpfe
   current = (await store.listItems()).find(i => i.id === li.dataset.id);
   $('#use-title').textContent = current.name;
   $('#use-qty').value = current.qty;
@@ -1170,6 +1239,7 @@ const SWITCHES = {
     ['aiOn', 'KI-Assistent nutzen', 'Chat (🤖 oben), Gericht anpassen, Fotos einlesen. Braucht Konto und Internet.'],
   ],
   '#settings-pantry': [
+    ['swipePantry', 'Vorrat per Wischen bearbeiten', 'Nach links: Aufgebraucht / Entsorgt, nach rechts: Einkaufsliste / Bearbeiten. Mit „Rückgängig“.'],
     ['askFreeze', 'Bei Fleisch und Fisch fragen, ob eingefroren wird'],
     ['askLeftovers', 'Nach dem Abendessen nach Resten fragen'],
     ['askEatenBf', 'Nachfragen: Was hast du gefrühstückt?', null, null, 'eatenBfTime'],
@@ -1493,7 +1563,7 @@ function showDebug() {
   const el = $('#app-version'); if (!el) return;
   const g = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return localStorage.getItem(k); } };
   const d = g('speisekammer.dbg'), d2 = g('speisekammer.dbg2'), d3 = g('speisekammer.dbg3'), t = s => s ? String(s).slice(11, 19) : '–';
-  el.textContent = `Version v71 · Start ${t(d?.at)}: ${d?.diff?.length ? 'Server überschrieb ' + d.diff.join('; ') : 'nichts überschrieben'} · zuletzt gesendet ${t(d2?.at)} (${d2?.key?.replace('speisekammer.', '') ?? '–'}) · beim Server angekommen ${t(d3)}`;
+  el.textContent = `Version v72 · Start ${t(d?.at)}: ${d?.diff?.length ? 'Server überschrieb ' + d.diff.join('; ') : 'nichts überschrieben'} · zuletzt gesendet ${t(d2?.at)} (${d2?.key?.replace('speisekammer.', '') ?? '–'}) · beim Server angekommen ${t(d3)}`;
 }
 document.addEventListener('shared:saved', showDebug); document.addEventListener('shared:error', e => { const el = $('#app-version'); if (el) el.textContent = 'Speicherfehler: ' + e.detail.message; });
 setTimeout(showDebug, 3000);

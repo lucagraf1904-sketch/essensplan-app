@@ -362,3 +362,15 @@ details.more > summary.chip { padding: 8px 12px; font-size: .9rem; border-radius
 .sync-state { font-size: .85rem !important; padding: 4px 6px; } .sync-state.bad { color: var(--red); }
 .sync-state:empty { display: none; }
 .plan-mode { margin: 0 0 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .pantry-only { margin-bottom: 8px; }
+
+/* Wischen im Vorrat */
+.list li.swipe { position: relative; padding: 0; overflow: hidden; display: block; }
+.sw-body { display: flex; align-items: center; gap: 10px; padding: 12px; background: var(--card); position: relative; z-index: 1; touch-action: pan-y; transition: transform .2s ease; user-select: none; -webkit-user-select: none; }
+.sw-actions { position: absolute; top: 0; bottom: 0; display: flex; }
+.sw-start { left: 0; } .sw-end { right: 0; }
+.sw-act { width: 76px; border: 0; border-radius: 0; color: #fff; font-size: 1.3rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0; }
+.sw-act span { font-size: .68rem; line-height: 1.1; }
+.sw-eaten { background: #2f6f4f; } .sw-wasted { background: #b3402f; } .sw-shop { background: #3a6ea5; } .sw-edit { background: #7a7a85; }
+#undo-toast { position: fixed; left: 16px; right: 16px; bottom: calc(90px + env(safe-area-inset-bottom)); background: #2b2b30; color: #fff; padding: 10px 12px 10px 14px; border-radius: 12px; font-size: .95rem; box-shadow: 0 6px 18px rgba(0,0,0,.3); display: flex; align-items: center; justify-content: space-between; gap: 12px; opacity: 0; transform: translateY(10px); transition: .25s; pointer-events: none; z-index: 60; }
+#undo-toast.show { opacity: 1; transform: none; pointer-events: auto; }
+#undo-toast button { background: transparent; border: 1px solid rgba(255,255,255,.5); color: #fff; border-radius: 8px; padding: 6px 10px; font-weight: 600; }
