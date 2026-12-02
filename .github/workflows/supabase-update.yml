@@ -1,9 +1,9 @@
 # Supabase automatisch aktualisieren, sobald Änderungen in main landen (z. B. nach dem Merge eines Pull Requests).
-#   1. Datenbank: supabase/budget.sql ausführen (wiederholbar, löscht keine Daten), als ein Block: bei einem Fehler wird nichts geändert.
+#   1. Datenbank: supabase/alexa.sql ausführen (wiederholbar, löscht keine Daten), als ein Block: bei einem Fehler wird nichts geändert.
+#      (budget.sql der Haushaltskasse läuft jetzt im eigenen Repo budget-app.)
 #   2. KI-Funktion: supabase/functions/ai neu deployen.
 #   3. Speisekammer-Functions (reminders → dynamic-handler, offers → quick-action, recipe-import → smooth-worker, alexa) neu deployen;
 #      die Adressen (Slugs) sind die, die das Dashboard beim Anlegen vergeben hat und die die App aufruft.
-#   Außerdem: supabase/alexa.sql (wiederholbar) mit in der Datenbank-Stufe.
 # Einrichtung (einmalig): anleitung/automatik-setup.md. Fehlen die Secrets, wird der jeweilige Schritt nur übersprungen.
 name: Supabase aktualisieren
 
@@ -11,7 +11,6 @@ on:
   push:
     branches: [main]
     paths:
-      - 'supabase/budget.sql'
       - 'supabase/functions/ai/**'
       - 'supabase/alexa.sql'
       - 'supabase/functions/reminders/**'
@@ -57,7 +56,7 @@ jobs:
           fi
           CHANGED=$(git diff --name-only "$BASE" HEAD)
           echo "$CHANGED"
-          echo "db=$(echo "$CHANGED" | grep -qE '^(supabase/budget\.sql|supabase/alexa\.sql|\.github/workflows/supabase-update\.yml)$' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "db=$(echo "$CHANGED" | grep -qE '^(supabase/alexa\.sql|\.github/workflows/supabase-update\.yml)$' && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "fn=$(echo "$CHANGED" | grep -qE '^(supabase/functions/(reminders|offers|recipe-import|alexa)/|\.github/workflows/supabase-update\.yml$)' && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "ai=$(echo "$CHANGED" | grep -qE '^(supabase/functions/ai/|\.github/workflows/supabase-update\.yml$)' && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
@@ -76,7 +75,7 @@ jobs:
         id: check
         run: |
           if [ -z "$SUPABASE_DB_URL" ]; then
-            echo "::notice title=Datenbank nicht aktualisiert::Secret SUPABASE_DB_URL fehlt. Einrichtung: anleitung/automatik-setup.md. Bis dahin supabase/budget.sql von Hand im SQL Editor ausführen."
+            echo "::notice title=Datenbank nicht aktualisiert::Secret SUPABASE_DB_URL fehlt. Einrichtung: anleitung/automatik-setup.md. Bis dahin supabase/alexa.sql von Hand im SQL Editor ausführen."
             echo "ok=false" >> "$GITHUB_OUTPUT"
           else
             echo "ok=true" >> "$GITHUB_OUTPUT"
@@ -103,18 +102,18 @@ jobs:
             echo "::error title=Keine Verbindung zur Datenbank::Adresse in SUPABASE_DB_URL prüfen: „Session pooler“ (Port 5432) verwenden, nicht „Direct connection“, und das Passwort muss stimmen. Siehe anleitung/automatik-setup.md."
             exit 1
           fi
-      - name: budget.sql und alexa.sql ausführen (alles oder nichts)
+      - name: alexa.sql ausführen (alles oder nichts)
         if: steps.check.outputs.ok == 'true'
         # lock_timeout: Hält eine andere Verbindung (z. B. eine offene Abfrage im SQL Editor) eine Tabelle fest, nach 30 s abbrechen statt ewig zu warten.
         run: |
           if ! timeout 300 psql "$SUPABASE_DB_URL" -w --no-psqlrc -v ON_ERROR_STOP=1 --single-transaction -q \
-               -c "set lock_timeout = '30s'" -c "set statement_timeout = '4min'" -f supabase/budget.sql -f supabase/alexa.sql </dev/null; then
-            echo "::error title=budget.sql nicht ausgeführt::Es wurde nichts geändert (alles oder nichts). Bei „lock timeout“: offene Abfragen im Supabase SQL Editor schließen und „Run workflow“ erneut starten. Sonst die Fehlermeldung oben weitergeben."
+               -c "set lock_timeout = '30s'" -c "set statement_timeout = '4min'" -f supabase/alexa.sql </dev/null; then
+            echo "::error title=alexa.sql nicht ausgeführt::Es wurde nichts geändert (alles oder nichts). Bei „lock timeout“: offene Abfragen im Supabase SQL Editor schließen und „Run workflow“ erneut starten. Sonst die Fehlermeldung oben weitergeben."
             exit 1
           fi
       - name: Ergebnis
         if: steps.check.outputs.ok == 'true'
-        run: echo "::notice title=Datenbank aktualisiert::supabase/budget.sql wurde ausgeführt."
+        run: echo "::notice title=Datenbank aktualisiert::supabase/alexa.sql wurde ausgeführt."
 
   ai-function:
     needs: changes

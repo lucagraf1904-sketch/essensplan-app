@@ -5,7 +5,7 @@
 //   chat:  { messages: [{ role, content }], context?: { pantry[], utensils[], prefs[] }, health?: string[] }
 //   adapt: { recipe: { title, ingredients[], steps[], min, servings }, goal, context?, health? }
 //   parse: { kind: 'recipe' | 'receipt' | 'package' | 'expense' | 'doc', image: 'data:image/jpeg;base64,…' }   (nie zusammen mit health)
-//   policy: { messages: [{ role, content }], excerpts: [{ policy, page, text }] }   Haushaltskasse (/budget): Fragen zur eigenen Versicherungspolice.
+//   policy: { messages: [{ role, content }], excerpts: [{ policy, page, text }] }   Haushaltskasse (Repo budget-app): Fragen zur eigenen Versicherungspolice.
 //          Die App sucht die passenden Stellen selbst heraus und schickt nur diese mit (höchstens ca. 14.000 Zeichen).
 // Gesundheitsangaben (health) kommen nur mit, wenn die Person es für genau diese Anfrage angetippt hat (Lucas Vorgabe, Option B).
 // Es werden keine Inhalte gespeichert oder protokolliert, nur Zähler pro Haushalt (Tabelle ai_usage, Funktion ai_use).

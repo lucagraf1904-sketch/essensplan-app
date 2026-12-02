@@ -191,26 +191,9 @@ Plan-Tab hat jetzt zwei Ansichten: „Diese Woche" (heute bis Sonntag) und „�
 ## v69: „Ohne Auftauen" (Luca 24.11.)
 Die Plan-Karte zeigt „❄️ … am Vorabend in den Kühlschrank legen" nur noch für Tiefkühlware, die aufgetaut werden muss. Haushalts-Einstellung `noThaw` (Teilwörter im Artikelnamen, vorbelegt: Fischstäbchen, Pommes, Pizza, Nuggets, Kroketten, Backfisch, TK-Gemüse, Spinat). Am Hinweis steht der Knopf „Ohne Auftauen" (merkt sich den Artikel); Liste ändern unter Einstellungen → Essensplan → „Ohne Auftauen zubereitet". Gilt auch für `getPlannedMeal().thawFrom`. Die Push-Function (reminders) erinnert nicht ans Auftauen; kein Supabase-Schritt nötig.
 
-## Haushaltskasse (Budget-App unter `/budget`, 24.11.2026)
-Eigenständige App im selben Repo, gleicher Supabase-Haushalt und gleiche Anmeldung. Einrichtung: `anleitung/budget-setup.md` (SQL `supabase/budget.sql` ausführen, Function `ai` neu deployen). Ausprobieren ohne Konto: `budget/?demo=1`.
-- **Übersicht:** „Noch frei im Monat“ (Einnahmen − Ausgaben − noch offene Fixkosten), Betrag pro Tag, Kündigungsfristen, Budgets je Kategorie mit Ampel, was in 14 Tagen abgeht.
-- **Schnellerfassung:** Betrag, Kategorie antippen (16 Bereiche von Lebensmittel bis Dates & Geschenke, mit Unterkategorien), fertig. Bon-Foto füllt Betrag, Datum, Laden und Kategorie (KI). Gleiche Notiz wie früher („Aral“) schlägt die Kategorie vor. Ohne Netz landen Buchungen in einer Warteschlange.
-- **Fixkosten:** Miete, Abos, Versicherungen, Gehalt; werden beim Öffnen automatisch gebucht (`budget_book_due`, ohne Doppelbuchungen). Monatsanteil jährlicher Kosten, Vertragsende und Kündigungsfrist.
-- **Versicherungen:** Police als PDF (Text wird im Browser mit pdf.js gelesen) oder Foto/Scan (KI schreibt ab). „Police fragen“: die App sucht die passenden Stellen selbst heraus, die KI antwortet nur daraus und nennt die Seite.
-- **Auswertung:** Ausgaben je Monat, Plus/Minus je Monat, Kategorien im Vergleich zum Vormonat, Tabellenansicht, CSV-Export.
-- **Spartöpfe** (v2): Ziel und Datum optional, Sparrate automatisch, Monatsrest per Abfrage oder automatisch, Sparen mindert „Noch frei“.
-- **Einkäufe aus der Speisekammer** werden als Vorschlag angezeigt (Tabelle `log`, nur lesend). Update: `supabase/budget.sql` erneut ausführen.
-- **Personen und Freigaben** (v3): privat/gemeinsam je Eintrag, Freigabe je Bereich, Konten mit „Bezahlt von“, Ansicht je Person.
-- **Bargeld-Umschläge** (v4): Monatsbeträge, Abhebesumme, „Abgehoben“ bucht je Kategorie.
-- **ETFs** (v5): Sparplan, eingezahlte Summe, selbst eingetragener Depotwert mit Gewinn/Verlust, ISIN-Prüfung.
-- **Verträge** (v6): Arbeitsvertrag (mit Gehalt verknüpft), Miete, Energie, Handy, Abos neben Versicherungen; Fragen-Chat für alle.
-- **Rücklage-Umschläge** (v7): Fixkosten aus einem Bargeld-Umschlag bezahlen, Geld sammelt sich bis zum Zahltag, Prognose ob es reicht.
-- **Umschläge einstellbar** (v8): Rhythmus, Abhebetag mit Kalender-Erinnerung, abweichende Abhebungen, Fixkosten per Häkchen, Stand anpassen.
-- **Fixkosten aus Spartopf** (v9, ersetzt alle Umschläge): „Bezahlt aus“ Konto oder Spartopf; vom Konto geht nur die Sparrate des Topfs ab (Rhythmus einstellbar), am Zahltag wird aus dem Topf bezahlt, Prognose ob es reicht. Rücklage-Umschläge werden automatisch zu Töpfen.
-- **Umbuchungen und Kontostand** (v10): Umbuchung zwischen Konten (auch als Dauerauftrag), „Eingang auf“ bei Einnahmen, Kontostand je Konto mit Schätzung fürs Monatsende, „＋ Konto“ in der Auswahl.
-- **Umbuchungen bei „Frei“, Sparkonto, Beleg-Foto** (v11): Umbuchungen zählen je Ansicht, Konto als Sparkonto markieren, Bon aus Kamera oder Galerie als Beleg an der Buchung speichern.
-- **Automatik:** `.github/workflows/supabase-update.yml` führt nach jedem Merge `supabase/budget.sql` aus und deployt die Function `ai` (Einrichtung: `anleitung/automatik-setup.md`).
-- Tests: `tests/budget` (Logik, Oberfläche, SQL).
+## Haushaltskasse (eigenes Repo, seit 2.12.2026)
+Die Budget-App ist ausgezogen: https://github.com/lucagraf1904-sketch/budget-app (Historie übernommen, eigene Tests, eigene `CLAUDE.md`, eigener Workflow für `budget.sql`). Sie nutzt weiter dasselbe Supabase-Projekt, dieselbe Anmeldung und denselben Haushalt.
+Was hier bleibt und die Budget-App voraussetzt: `supabase/schema.sql` (households, `my_household()`), die Tabelle `log` (Einkaufsvorschläge, nur lesend) und die Edge Function `ai` (Aktion `policy`, Foto-Arten `expense`/`doc`). Änderungen daran bitte abwärtskompatibel halten oder im Repo `budget-app` mitziehen.
 
 ## v70: Rubrik „Badezimmer"; Süßigkeiten erweitert (Luca 24.11.)
 Neue Kategorie `Badezimmer` (Zahnpasta, Duschgel, Shampoo, Seife, Deo … in `categories.js`, wird vor allen anderen erkannt, damit „Mundwasser“ kein Getränk und „Haarspülung“ kein Spülmittel wird). Seife, Shampoo und Zahnpasta sind aus „Haushalt“ dorthin gewandert. Die Kategorien Badezimmer, Haushalt und Pfand sind `nonFood`: nicht im Essensplan, nicht als Zutat, nicht bei „Anders gegessen“, nicht in der Lebensmittel-Ablaufwarnung (App und Push-Function). Mindestbestand, Einkaufsliste (Ladenweg-Abteilung „Badezimmer“ vor „Haushalt“), Bon-Import und Monatsbilanz funktionieren wie bei allem anderen; in der Bilanz steht eine eigene Zeile „🧴 Badezimmer", und der Betrag zählt nicht zum Lebensmittel-Budget. Bon-Positionen aus Badezimmer sind vorausgewählt (Vorrat), Haushalt weiter nicht. „Süßes & Snacks" (heißt so, gab es schon) kennt mehr Wörter (Bonbons, Lakritz, Fruchtgummi …); im Gericht-wählen-Fenster werden Süßigkeiten nicht als Zutat angeboten. Supabase: Function reminders (`dynamic-handler`) muss mit `supabase/functions/reminders/index.ts` neu bereitgestellt werden, sonst kommen Badartikel mit Ablaufdatum weiter in der Push-Meldung.

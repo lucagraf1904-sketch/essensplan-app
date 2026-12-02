@@ -1,7 +1,7 @@
 # Supabase automatisch aktualisieren (einmalig einrichten, ca. 5 Minuten)
 
 Nach jedem Merge in `main` führt GitHub selbst aus, was bisher von Hand nötig war:
-- `supabase/budget.sql` im SQL Editor ausführen → macht jetzt die Automatik, wenn sich die Datei geändert hat
+- `supabase/alexa.sql` im SQL Editor ausführen → macht jetzt die Automatik, wenn sich die Datei geändert hat
 - Edge Function `ai` neu deployen → macht jetzt die Automatik, wenn sich `supabase/functions/ai/` geändert hat
 - Speisekammer-Functions neu deployen (seit 1.12.): `reminders` → Adresse `dynamic-handler`, `offers` → `quick-action`, `recipe-import` → `smooth-worker`, `alexa` → `alexa` (jeweils mit „Verify JWT“ aus). Dazu läuft `supabase/alexa.sql` mit in der Datenbank-Stufe.
 - Nicht automatisch: Function-Secrets (z. B. `ALEXA_SKILL_ID`, VAPID-Schlüssel) trägst du weiter im Supabase-Dashboard unter Edge Functions → Secrets ein.
@@ -38,7 +38,7 @@ Die Datei dafür ist `.github/workflows/supabase-update.yml`. Dafür braucht Git
 
 ## Gut zu wissen
 - Die Datenbank-Änderung läuft „alles oder nichts“: scheitert etwas, bleibt die Datenbank, wie sie war.
-- `budget.sql` löscht keine Daten und darf beliebig oft laufen.
+- `alexa.sql` löscht keine Daten und darf beliebig oft laufen.
 - Fehlen die Secrets, überspringt die Automatik den Schritt nur (Hinweis statt Fehler). Dann geht es wie bisher von Hand.
 - Die Speisekammer-Datei `supabase/schema.sql` führt die Automatik bewusst nicht aus.
 - Die Secrets der KI-Funktion (`CF_ACCOUNT_ID`, `CF_API_TOKEN` …) bleiben, wie sie sind.
