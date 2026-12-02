@@ -17,7 +17,7 @@ const NONFOOD = ['Badezimmer', 'Geschenke & Deko', 'Elektro & Technik', 'Tierbed
 
 type Json = Record<string, any>;
 const FEATURE_NAMES: Record<string, string> = {
-  alexaToday: 'Heute-Frage', alexaSteps: 'Rezept vorlesen', alexaPantryAsk: 'Vorrat abfragen', alexaPantryChange: 'Vorrat ändern',
+  alexaToday: 'Heute-Frage', alexaPlanSet: 'Gericht setzen/tauschen', alexaSteps: 'Rezept vorlesen', alexaPantryAsk: 'Vorrat abfragen', alexaPantryChange: 'Vorrat ändern',
   alexaShopping: 'Einkaufsliste', alexaShopSync: 'Abgleich mit der Alexa-Liste', alexaCooked: 'Gekocht-Meldung', alexaTimer: 'Timer',
   alexaReminder: 'Abendessen-Erinnerung', alexaExpiry: 'Ablauf-Ansage',
 };
@@ -105,6 +105,15 @@ Deno.serve(async req => {
         return reply('Meine Speisekammer. Du kannst zum Beispiel fragen: was gibt es heute zu essen, haben wir Milch, was steht auf der Einkaufsliste, oder sagen: lies das Rezept vor.',
           { end: false, reprompt: 'Was möchtest du wissen?' });
       case 'HeuteIntent': case 'MorgenIntent': return on('alexaToday') ? await today(hh, st, name === 'MorgenIntent' ? 1 : 0) : off();
+      case 'WocheIntent': return on('alexaToday') ? await weekPlan(hh) : off();
+      case 'GerichtSetzenIntent': return on('alexaPlanSet') ? await setDinner(hh, slot(intent, 'gericht'), slot(intent, 'datum')) : off();
+      case 'GerichtTauschenIntent': return on('alexaPlanSet') ? await swapDinner(hh, slot(intent, 'datum')) : off();
+      case 'AndersGegessenIntent': return on('alexaCooked') ? await ateOther(hh, slot(intent, 'gericht'), slot(intent, 'datum')) : off();
+      case 'UebersprungenIntent': return on('alexaCooked') ? await skipDay(hh, slot(intent, 'datum')) : off();
+      case 'VorratEntfernenIntent': return on('alexaPantryChange') ? await pantryRemove(hh, slot(intent, 'artikel')) : off();
+      case 'VorratWegwerfenIntent': return on('alexaPantryChange') ? await pantryWaste(hh, slot(intent, 'artikel')) : off();
+      case 'EinkaufEntfernenIntent': return on('alexaShopping') ? await shopRemove(hh, slot(intent, 'artikel')) : off();
+      case 'FehlendesIntent': return on('alexaShopping') ? await missingToShop(hh, slot(intent, 'datum')) : off();
       case 'RezeptStartIntent': return on('alexaSteps') ? await recipeStart(hh) : off();
       case 'AMAZON.NextIntent': case 'AMAZON.PreviousIntent': case 'AMAZON.RepeatIntent': case 'AMAZON.StartOverIntent':
         return on('alexaSteps') ? await recipeStep(hh, sess, name) : off();
@@ -115,8 +124,8 @@ Deno.serve(async req => {
       case 'AMAZON.NoIntent': return reply('Alles klar.', { end: sess.date ? false : true, session: sess, reprompt: sess.date ? 'Sage weiter für den nächsten Schritt.' : undefined });
       case 'VorratFragenIntent': return on('alexaPantryAsk') ? await pantryAsk(hh, slot(intent, 'artikel')) : off();
       case 'AblaufIntent': return on('alexaExpiry') ? await expiring(hh) : off();
-      case 'VorratHinzuIntent': return on('alexaPantryChange') ? await pantryAdd(hh, slot(intent, 'artikel')) : off();
-      case 'VorratVerbrauchtIntent': return on('alexaPantryChange') ? await pantryUse(hh, slot(intent, 'artikel')) : off();
+      case 'VorratHinzuIntent': return on('alexaPantryChange') ? await pantryAdd(hh, slot(intent, 'artikel'), slot(intent, 'menge')) : off();
+      case 'VorratVerbrauchtIntent': return on('alexaPantryChange') ? await pantryUse(hh, slot(intent, 'artikel'), slot(intent, 'menge')) : off();
       case 'EinkaufHinzuIntent': return on('alexaShopping') ? await shopAdd(hh, slot(intent, 'artikel')) : off();
       case 'EinkaufLesenIntent': return on('alexaShopping') ? await shopRead(hh) : off();
       case 'EinkaufAbgleichIntent': return on('alexaShopSync') ? await shopSync(hh, ctx) : off();
@@ -153,7 +162,8 @@ function help(st: Json) {
   if (on('alexaPantryChange')) list.push('füge Butter zum Vorrat hinzu');
   if (on('alexaShopping')) list.push('setze Eier auf die Einkaufsliste');
   if (on('alexaShopSync')) list.push('gleiche die Einkaufsliste ab');
-  if (on('alexaCooked')) list.push('ich habe fertig gekocht');
+  if (on('alexaPlanSet')) list.push('heute gibt es Spaghetti', 'tausche das Abendessen');
+  if (on('alexaCooked')) list.push('ich habe fertig gekocht', 'wir haben Pizza gegessen');
   if (on('alexaTimer')) list.push('stelle einen Timer auf zehn Minuten');
   if (on('alexaReminder')) list.push('erinnere mich ans Abendessen');
   if (on('alexaExpiry')) list.push('was läuft bald ab');
@@ -216,6 +226,7 @@ async function cooked(hh: string) {
   if (d.status === 'gekocht') return reply('Das ist schon als gekocht eingetragen.');
   d.status = 'gekocht'; d.usedPending = true; d.t = Date.now();
   await setData(hh, 'speisekammer.plan', plan);
+  await patchDigest(hh, date, { status: 'gekocht' });
   return reply('Eingetragen: gekocht. Wenn du die App das nächste Mal öffnest, fragt sie, welche Zutaten aus dem Vorrat abgebucht werden.');
 }
 
@@ -241,16 +252,32 @@ async function expiring(hh: string) {
   const w = (i: Json) => { const d = Math.round((Date.parse(i.expiry) - Date.parse(today)) / 86400000); return `${i.name} ${d < 0 ? 'ist abgelaufen' : d === 0 ? 'heute' : d === 1 ? 'morgen' : 'in ' + d + ' Tagen'}`; };
   return reply(`${l.length === 1 ? 'Ein Artikel läuft' : l.length + ' Artikel laufen'} bald ab: ${l.slice(0, 5).map(w).join(', ')}.${l.length > 5 ? ' Und weitere.' : ''}`);
 }
-async function pantryAdd(hh: string, term: string) {
+async function pantryAdd(hh: string, term: string, menge = '') {
   if (!term) return reply('Was soll ich in den Vorrat legen?', { end: false, reprompt: 'Zum Beispiel: füge Butter zum Vorrat hinzu.' });
-  await sb.from('items').insert({ household_id: hh, name: capital(term), qty: 1, unit: 'Stk', category: 'Sonstiges', location: 'Vorratsschrank' });
-  return reply(`${capital(term)} liegt jetzt im Vorrat. Kategorie und Ablaufdatum kannst du in der App ergänzen.`);
+  const qty = Math.min(99, Math.max(1, parseInt(menge, 10) || 1));
+  await sb.from('items').insert({ household_id: hh, name: capital(term), qty, unit: 'Stk', category: 'Sonstiges', location: 'Vorratsschrank' });
+  return reply(`${qty > 1 ? qty + ' mal ' : ''}${capital(term)} liegt jetzt im Vorrat. Kategorie und Ablaufdatum kannst du in der App ergänzen.`);
 }
-async function pantryUse(hh: string, term: string) {
+async function pantryRemove(hh: string, term: string) {
+  if (!term) return reply('Was soll ich aus dem Vorrat entfernen?', { end: false, reprompt: 'Zum Beispiel: entferne Butter aus dem Vorrat.' });
+  const it = await findItems(hh, term);
+  if (!it.length) return reply(`${capital(term)} habe ich im Vorrat nicht gefunden.`);
+  await sb.from('items').delete().eq('id', it[0].id);
+  return reply(`${it[0].name} ist aus dem Vorrat entfernt, ohne Eintrag in der Bilanz. Wenn es aufgebraucht oder weggeworfen war, sage das lieber so.`);
+}
+async function pantryWaste(hh: string, term: string) {
+  if (!term) return reply('Was hast du weggeworfen?', { end: false, reprompt: 'Zum Beispiel: wir haben Milch weggeworfen.' });
+  const it = await findItems(hh, term);
+  if (!it.length) return reply(`${capital(term)} habe ich im Vorrat nicht gefunden.`);
+  const { error } = await sb.rpc('consume_item', { p_id: it[0].id, p_qty: +it[0].qty, p_type: 'wasted' });
+  if (error) throw error;
+  return reply(`${it[0].name} ist als weggeworfen gebucht. Das zählt in der Bilanz als Verlust.`);
+}
+async function pantryUse(hh: string, term: string, menge = '') {
   if (!term) return reply('Was ist aufgebraucht?', { end: false, reprompt: 'Zum Beispiel: Milch ist aufgebraucht.' });
   const it = await findItems(hh, term);
   if (!it.length) return reply(`${capital(term)} habe ich im Vorrat nicht gefunden.`);
-  const i = it[0], used = Math.min(1, +i.qty);
+  const i = it[0], used = Math.min(Math.max(1, parseInt(menge, 10) || 1), +i.qty);
   const { error } = await sb.rpc('consume_item', { p_id: i.id, p_qty: used, p_type: 'eaten' });
   if (error) throw error;
   const left = +i.qty - used;
@@ -296,6 +323,106 @@ async function shopSync(hh: string, ctx: Json) {
     if (r.status < 300) sent++;
   }
   return reply(`Abgeglichen. ${neu.length} neu in der App, ${sent} neu in der Alexa-Liste.`);
+}
+
+
+// ---------- Plan ändern ----------
+const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+const dateOf = (slotVal: string) => /^\d{4}-\d{2}-\d{2}$/.test(slotVal) ? slotVal : berlin().date;
+const dayName = (iso: string) => iso === berlin().date ? 'heute' : iso === berlin(1).date ? 'morgen' : day(iso);
+function findRecipe(recipes: Json[], q: string): Json | null {
+  const n = norm(q); if (!n) return null;
+  const list = recipes.map(r => ({ r, t: norm(r.title) }));
+  const words = n.split(' ').filter(w => w.length > 2);
+  return (list.find(x => x.t === n) ?? list.find(x => x.t.startsWith(n)) ?? list.find(x => x.t.includes(n))
+    ?? list.find(x => words.length && words.every(w => x.t.includes(w))) ?? list.find(x => n.includes(x.t)))?.r ?? null;
+}
+async function weekPlan(hh: string) {
+  const { dg } = await digestDay(hh, berlin().date);
+  const days = (dg?.days ?? []).filter((d: Json) => d.date >= berlin().date).slice(0, 7);
+  if (!days.length) return reply('Der Plan ist leer. Öffne die App, damit sie ihn für Alexa aktualisiert.');
+  return reply('Die nächsten Tage: ' + days.map((d: Json) => `${dayName(d.date)} ${d.status === 'uebersprungen' ? 'nichts' : d.title}`).join('. ') + '.');
+}
+// Nach Änderungen per Alexa den Alexa-Plan sofort anpassen (die App aktualisiert ihn beim nächsten Öffnen ohnehin)
+async function patchDigest(hh: string, date: string, patch: Json) {
+  const dg = await getData(hh, 'speisekammer.alexaDigest'); const d = dg?.days?.find((x: Json) => x.date === date);
+  if (!d) return;
+  Object.assign(d, patch); await setData(hh, 'speisekammer.alexaDigest', dg);
+}
+async function loadPlan(hh: string) { return (await getData(hh, 'speisekammer.plan')) as Json | null; }
+async function assignRecipe(hh: string, plan: Json, d: Json, r: Json) {
+  if (d.dinner && !d.free) d.plannedDinner = d.plannedDinner ?? d.dinner;
+  Object.assign(d, { pinned: true, dinner: r.id, title: r.title, why: ['Per Alexa gewählt'], status: 'geplant', t: Date.now() });
+  delete d.need; delete d.free; delete d.draft; delete d.eatPending; delete d.usedPending;
+  await setData(hh, 'speisekammer.plan', plan);
+  await patchDigest(hh, d.date, { title: r.title, min: r.min || 0, method: '', status: 'geplant', steps: [], need: [] });
+}
+async function setDinner(hh: string, name: string, dSlot: string) {
+  if (!name) return reply('Welches Gericht soll es geben?', { end: false, reprompt: 'Zum Beispiel: heute gibt es Spaghetti.' });
+  const date = dateOf(dSlot), plan = await loadPlan(hh), d = plan?.days?.find((x: Json) => x.date === date);
+  if (!d) return reply(`Für ${dayName(date)} gibt es keinen Plantag. Öffne die App, damit der Plan angelegt wird.`);
+  const dg = await getData(hh, 'speisekammer.alexaDigest');
+  let r = findRecipe(dg?.recipes ?? [], name), made = false;
+  if (!r) { // Gericht kennt die App noch nicht: schlichtes eigenes Gericht anlegen, Zutaten ergänzt ihr in der App
+    const rs = await getData(hh, 'speisekammer.recipes'), list: Json[] = Array.isArray(rs) ? rs : [];
+    r = { id: crypto.randomUUID(), src: 'own', store: false, title: capital(name), kind: 'sonstiges', method: '', min: 30, need: [], ingredients: [], steps: [], tags: [], t: Date.now() };
+    list.push(r); await setData(hh, 'speisekammer.recipes', list); made = true;
+  }
+  await assignRecipe(hh, plan!, d, r);
+  return reply(`${capital(dayName(date))} gibt es: ${r.title}.${made ? ' Das Gericht war neu und ist ohne Zutaten angelegt. Ergänze sie in der App.' : ''}`);
+}
+async function swapDinner(hh: string, dSlot: string) {
+  const date = dateOf(dSlot), plan = await loadPlan(hh), d = plan?.days?.find((x: Json) => x.date === date);
+  if (!d) return reply(`Für ${dayName(date)} gibt es keinen Plantag.`);
+  const dg = await getData(hh, 'speisekammer.alexaDigest');
+  const used = new Set((plan!.days as Json[]).map(x => x.dinner).filter(Boolean));
+  const pool = (dg?.recipes ?? []).filter((r: Json) => !r.store && !used.has(r.id));
+  if (!pool.length) return reply('Ich finde gerade kein anderes Gericht, das noch nicht im Plan steht.');
+  const r = pool[Math.floor(Math.random() * pool.length)];
+  await assignRecipe(hh, plan!, d, r);
+  return reply(`${capital(dayName(date))} gibt es jetzt: ${r.title}. Wenn dir das nicht passt, sage: tausche das Abendessen.`, { end: false, reprompt: 'Soll ich noch einmal tauschen?' });
+}
+// Anders gegessen: Tag als gegessen eintragen; die App fragt beim nächsten Öffnen, was aus dem Vorrat weg ist
+async function ateOther(hh: string, name: string, dSlot: string) {
+  if (!name) return reply('Was habt ihr gegessen?', { end: false, reprompt: 'Zum Beispiel: wir haben Pizza gegessen.' });
+  const date = dateOf(dSlot), plan = await loadPlan(hh), d = plan?.days?.find((x: Json) => x.date === date);
+  if (!d) return reply(`Für ${dayName(date)} gibt es keinen Plantag.`);
+  const dg = await getData(hh, 'speisekammer.alexaDigest');
+  const r = findRecipe(dg?.recipes ?? [], name), title = r?.title ?? capital(name);
+  if (d.dinner && !d.free) d.plannedDinner = d.plannedDinner ?? d.dinner;
+  Object.assign(d, { dinner: null, title, why: [], status: 'gekocht', free: { items: [] }, eatPending: true, t: Date.now() });
+  delete d.need; delete d.usedPending;
+  await setData(hh, 'speisekammer.plan', plan);
+  await patchDigest(hh, date, { title, status: 'gekocht', min: 0, steps: [], need: [] });
+  return reply(`Eingetragen: ${dayName(date)} gab es ${title}. Beim nächsten Öffnen der App wählst du, was dafür aus dem Vorrat abgebucht wird.`);
+}
+async function skipDay(hh: string, dSlot: string) {
+  const date = dateOf(dSlot), plan = await loadPlan(hh), d = plan?.days?.find((x: Json) => x.date === date);
+  if (!d) return reply(`Für ${dayName(date)} gibt es keinen Plantag.`);
+  d.status = 'uebersprungen'; d.t = Date.now(); await setData(hh, 'speisekammer.plan', plan); await patchDigest(hh, date, { status: 'uebersprungen' });
+  return reply(`${capital(dayName(date))} ist als übersprungen eingetragen.`);
+}
+async function shopRemove(hh: string, term: string) {
+  if (!term) return reply('Was soll ich von der Einkaufsliste streichen?', { end: false, reprompt: 'Zum Beispiel: streiche Eier von der Einkaufsliste.' });
+  const l = await shopList(hh), n = norm(term);
+  const hit = l.filter(x => !x.done && !x.del && norm(String(x.name)).includes(n));
+  if (!hit.length) return reply(`${capital(term)} steht nicht auf der Einkaufsliste.`);
+  for (const x of hit) { x.del = true; x.t = Date.now(); }
+  await setData(hh, SHOP, l);
+  return reply(`${hit.map(x => x.name).join(', ')} ${hit.length === 1 ? 'ist' : 'sind'} von der Einkaufsliste gestrichen.`);
+}
+// Fehlende Zutaten des Tages (laut Plan) auf die Einkaufsliste
+async function missingToShop(hh: string, dSlot: string) {
+  const date = dateOf(dSlot), { d } = await digestDay(hh, date);
+  if (!d || !d.need?.length) return reply(`Für ${dayName(date)} habe ich keine Zutatenliste.`);
+  const { data } = await sb.from('items').select('name').eq('household_id', hh);
+  const have = (data ?? []).map((i: Json) => norm(String(i.name)));
+  const miss = (d.need as string[]).filter(n => { const k = norm(n); return !have.some((h: string) => h.includes(k) || k.includes(h) || (k.length > 5 && h.includes(k.slice(0, 5)))); });
+  if (!miss.length) return reply(`Für ${d.title} ist alles im Vorrat.`);
+  const l = await shopList(hh); let added = 0;
+  for (const m of miss) if (!l.some(x => !x.done && !x.del && norm(String(x.name)) === norm(m))) { l.push({ id: crypto.randomUUID(), name: m, done: false, t: Date.now() }); added++; }
+  if (added) await setData(hh, SHOP, l);
+  return reply(`Für ${d.title} fehlt: ${miss.join(', ')}.${added ? ` ${added} davon stehen jetzt auf der Einkaufsliste.` : ' Alles steht schon auf der Liste.'}`);
 }
 
 // ---------- Timer und Erinnerung ----------

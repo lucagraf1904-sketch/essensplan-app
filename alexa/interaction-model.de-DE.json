@@ -132,12 +132,18 @@
           "samples": [
             "füge {artikel} zum vorrat hinzu",
             "lege {artikel} in den vorrat",
-            "wir haben {artikel} gekauft"
+            "wir haben {artikel} gekauft",
+            "füge {menge} {artikel} zum vorrat hinzu",
+            "wir haben {menge} {artikel} gekauft"
           ],
           "slots": [
             {
               "name": "artikel",
               "type": "AMAZON.SearchQuery"
+            },
+            {
+              "name": "menge",
+              "type": "AMAZON.NUMBER"
             }
           ]
         },
@@ -147,12 +153,17 @@
             "{artikel} ist aufgebraucht",
             "{artikel} ist alle",
             "wir haben {artikel} verbraucht",
-            "buche {artikel} ab"
+            "buche {artikel} ab",
+            "wir haben {menge} {artikel} verbraucht"
           ],
           "slots": [
             {
               "name": "artikel",
               "type": "AMAZON.SearchQuery"
+            },
+            {
+              "name": "menge",
+              "type": "AMAZON.NUMBER"
             }
           ]
         },
@@ -236,6 +247,140 @@
             {
               "name": "code",
               "type": "AMAZON.FOUR_DIGIT_NUMBER"
+            }
+          ]
+        },
+        {
+          "name": "WocheIntent",
+          "samples": [
+            "was steht diese woche auf dem plan",
+            "was gibt es diese woche zu essen",
+            "lies den wochenplan vor"
+          ]
+        },
+        {
+          "name": "GerichtSetzenIntent",
+          "samples": [
+            "{datum} gibt es {gericht}",
+            "plane {gericht} für {datum} ein",
+            "wir essen {datum} {gericht}",
+            "setze {gericht} auf den plan",
+            "heute gibt es {gericht}"
+          ],
+          "slots": [
+            {
+              "name": "gericht",
+              "type": "AMAZON.SearchQuery"
+            },
+            {
+              "name": "datum",
+              "type": "AMAZON.DATE"
+            }
+          ]
+        },
+        {
+          "name": "GerichtTauschenIntent",
+          "samples": [
+            "tausche das abendessen",
+            "ich möchte etwas anderes essen",
+            "schlage ein anderes gericht vor",
+            "tausche das abendessen für {datum}"
+          ],
+          "slots": [
+            {
+              "name": "datum",
+              "type": "AMAZON.DATE"
+            }
+          ]
+        },
+        {
+          "name": "AndersGegessenIntent",
+          "samples": [
+            "wir haben {gericht} gegessen",
+            "{datum} haben wir {gericht} gegessen",
+            "wir haben anders gegessen {gericht}",
+            "es gab {gericht}",
+            "{datum} gab es {gericht}"
+          ],
+          "slots": [
+            {
+              "name": "gericht",
+              "type": "AMAZON.SearchQuery"
+            },
+            {
+              "name": "datum",
+              "type": "AMAZON.DATE"
+            }
+          ]
+        },
+        {
+          "name": "UebersprungenIntent",
+          "samples": [
+            "heute wird nicht gekocht",
+            "wir essen heute auswärts",
+            "überspringe das abendessen",
+            "{datum} wird nicht gekocht"
+          ],
+          "slots": [
+            {
+              "name": "datum",
+              "type": "AMAZON.DATE"
+            }
+          ]
+        },
+        {
+          "name": "VorratEntfernenIntent",
+          "samples": [
+            "entferne {artikel} aus dem vorrat",
+            "lösche {artikel} aus dem vorrat"
+          ],
+          "slots": [
+            {
+              "name": "artikel",
+              "type": "AMAZON.SearchQuery"
+            }
+          ]
+        },
+        {
+          "name": "VorratWegwerfenIntent",
+          "samples": [
+            "wir haben {artikel} weggeworfen",
+            "{artikel} ist schlecht geworden",
+            "{artikel} musste weg",
+            "wirf {artikel} weg"
+          ],
+          "slots": [
+            {
+              "name": "artikel",
+              "type": "AMAZON.SearchQuery"
+            }
+          ]
+        },
+        {
+          "name": "EinkaufEntfernenIntent",
+          "samples": [
+            "streiche {artikel} von der einkaufsliste",
+            "entferne {artikel} von der einkaufsliste",
+            "nimm {artikel} von der einkaufsliste"
+          ],
+          "slots": [
+            {
+              "name": "artikel",
+              "type": "AMAZON.SearchQuery"
+            }
+          ]
+        },
+        {
+          "name": "FehlendesIntent",
+          "samples": [
+            "setze fehlende zutaten auf die einkaufsliste",
+            "was fehlt für {datum}",
+            "was fehlt mir für das abendessen"
+          ],
+          "slots": [
+            {
+              "name": "datum",
+              "type": "AMAZON.DATE"
             }
           ]
         }

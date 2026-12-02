@@ -54,20 +54,26 @@ function syncDigest(p = loadPlan()) {
     return { date: d.date, title: m.title, min: m.min || 0, method: m.method || '', status: d.status,
       steps: (r?.steps ?? []).slice(0, 40).map(x => String(x).slice(0, 400)), need: d.leftover ? [] : needOf(d, r).map(([, n]) => n) };
   });
-  const dg = { days, dinnerAt: s.dinnerAt, dinnerAuto: s.dinnerAuto !== false };
+  // Gerichteliste für „Heute gibt es …“ / „Tausche das Abendessen“ (Alexa ordnet gesprochene Namen zu)
+  const seen = new Set(), recipes = [];
+  for (const r of [...loadRecipes(), ...STARTERS]) { if (!r?.id || seen.has(r.id) || r.paused) continue; seen.add(r.id); recipes.push({ id: r.id, title: r.title, min: r.min || 0, ...(r.store ? { store: true } : {}) }); }
+  const dg = { days, recipes: recipes.slice(0, 150), dinnerAt: s.dinnerAt, dinnerAuto: s.dinnerAuto !== false };
   const cur = localStorage.getItem(DIGEST_KEY), next = JSON.stringify(dg);
   if (cur !== next) localStorage.setItem(DIGEST_KEY, next);
 }
 // Von Alexa als gekocht gemeldet (usedPending): einmal nach den verbrauchten Zutaten fragen, wie beim Antippen von „Gekocht“
 let pendBusy = false;
 async function handlePending() {
-  const p = loadPlan(); if (pendBusy || !p?.days?.some(d => d.usedPending)) return;
+  const p = loadPlan(); if (pendBusy || !p?.days?.some(d => d.usedPending || d.eatPending)) return;
   pendBusy = true;
   try {
-    const todo = p.days.filter(d => d.usedPending);
+    const todo = p.days.filter(d => d.usedPending), ate = p.days.filter(d => d.eatPending);
     for (const d of todo) delete d.usedPending;
+    for (const d of ate) delete d.eatPending;
     savePlan(p);
     for (const d of todo) { const r = d.leftover ? null : recipe(d.dinner); if (!r) continue; markCooked(r.id, d.date); await askUsed(needOf(d, r)); }
+    // Per Alexa „anders gegessen“ gemeldet: Fenster „Was wurde gegessen?“ mit dem Namen vorbelegt, damit der Vorrat stimmt
+    if (ate[0]) await openEat(ate[0].date, ate[0].title);
   } finally { pendBusy = false; }
 }
 // Tiefkühlware, die aufgetaut werden muss (nicht: Fischstäbchen, Pommes … laut Einstellung „noThaw“)
@@ -763,7 +769,7 @@ function fillEat() {
     <div class="tip-alts es-rec">${recs.slice(0, 60).map(x => `<button type="button" class="chip" data-e-pick="${x.id}" data-q="${esc(recText(x))}">${esc(x.title)}</button>`).join('') || '<span class="tiny muted">Noch keine weiteren Gerichte.</span>'}</div>`;
   applyEatFilter();
 }
-async function openEat(date) { const d = eatEl(); d.dataset.date = date; eatSel = new Set(); eatName = ''; eatQ = ''; eatR = ''; items = await foodItems(); fillEat(); if (!d.open) d.showModal(); }
+async function openEat(date, name = '') { const d = eatEl(); d.dataset.date = date; eatSel = new Set(); eatName = name; eatQ = ''; eatR = ''; items = await foodItems(); fillEat(); if (!d.open) d.showModal(); }
 
 // ---------- Aktionen ----------
 async function onClick(e) {

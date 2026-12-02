@@ -5,7 +5,7 @@ const KEY = 'speisekammer.settings', HH_KEY = 'speisekammer.hhSettings';
 
 export const DEFAULT_SETTINGS = {
   // Alexa (Luca 1.12.): Hauptschalter aus, einzelne Funktionen vorbelegt an. Haushalt; die Edge Function „alexa“ liest diese Werte.
-  alexaOn: false, alexaToday: true, alexaSteps: true, alexaPantryAsk: true, alexaPantryChange: true, alexaShopping: true,
+  alexaOn: false, alexaToday: true, alexaPlanSet: true, alexaSteps: true, alexaPantryAsk: true, alexaPantryChange: true, alexaShopping: true,
   alexaShopSync: true, alexaCooked: true, alexaTimer: true, alexaReminder: true, alexaExpiry: true,
   swipePantry: true,     // Vorrat: nach links wischen = Entsorgt/Aufgebraucht, nach rechts = Einkaufsliste/Bearbeiten (Luca 1.12., persönlich)
   aiOn: true,            // KI-Assistent (Edge Function „ai“): Chat, Gericht anpassen, Fotos einlesen

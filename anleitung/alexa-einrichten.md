@@ -25,7 +25,16 @@ Geheime Schlüssel gehören nie in den Chat. Die Skill-ID (`amzn1.ask.skill.…`
 3. Zum Echo: „Alexa, öffne meine Speisekammer“ → „verbinde mit Code 1 2 3 4“.
 4. Berechtigungen (Timer, Erinnerung, Listen): Beim ersten Mal schickt der Skill eine Karte in die **Alexa-App**; dort **Berechtigungen erteilen**.
 
+**Nach einem Update des Skills (z. B. v75):** In der Developer Console den Inhalt von `alexa/interaction-model.de-DE.json` erneut im **JSON Editor** einfügen → **Save** → **Build Skill**. Die Function selbst wird beim Push automatisch deployt. Ohne das neue Modell kennt Alexa die neuen Sätze nicht.
+
 Beispiele: „Alexa, frag meine Speisekammer, was es heute zu essen gibt“ · „…lies das Rezept vor“ (dann „weiter“) · „…haben wir Milch“ · „…setze Eier auf die Einkaufsliste“ · „…ich habe fertig gekocht“ · „…stelle einen Timer auf zehn Minuten“.
+
+## Komplette Steuerung (seit v75)
+- **Plan:** „Heute gibt es Spaghetti“ / „Morgen gibt es Lachs“, „Tausche das Abendessen“, „Was gibt es diese Woche?“. Unbekannte Gerichte legt der Skill als schlichtes eigenes Gericht ohne Zutaten an.
+- **Gegessen melden:** „Ich habe fertig gekocht“, „Wir haben Pizza gegessen“, „Heute wird nicht gekocht“. Die App fragt beim nächsten Öffnen, was aus dem Vorrat abgebucht wird („Was wurde gegessen?“, Name vorbelegt).
+- **Vorrat:** abfragen, hinzufügen (auch „drei Butter“), entfernen, aufgebraucht, weggeworfen (zählt als Verlust), „Was läuft bald ab?“.
+- **Einkaufsliste:** hinzufügen, streichen, vorlesen, „Setze fehlende Zutaten auf die Einkaufsliste“, Abgleich mit der Alexa-Liste.
+- Jede Gruppe ist in der App unter Einstellungen → Alexa einzeln schaltbar (11 Schalter).
 
 ## Grenzen (ehrlich)
 - Nicht auf einem echten Echo getestet; die Logik der Function ist mit Testanfragen geprüft. Die Alexa-Schnittstellen für Listen, Timer und Erinnerungen sind nach bestem Wissen angebunden, das genaue Verhalten (z. B. Listen-Endpunkt) weiß ich nicht sicher.
