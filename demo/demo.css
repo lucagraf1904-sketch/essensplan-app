@@ -1,4 +1,3 @@
-#demo-bar { background: #fff4d6; color: #5a4300; font-size: .85rem; padding: 8px 12px; padding-top: calc(8px + env(safe-area-inset-top)); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-#demo-bar .chip { padding: 4px 10px; font-size: .8rem; }
-@media (prefers-color-scheme: dark) { #demo-bar { background: #3d3200; color: #ffe8a3; } }
+#demo-bar { background: color-mix(in srgb, var(--yellow, #ffcc00) 20%, var(--bg, #f2f2f7)); color: var(--label, #000); font-size: .85rem; padding: 8px 12px; padding-top: calc(8px + env(safe-area-inset-top)); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#demo-bar .chip { min-height: 36px; padding: 4px 12px; font-size: 14px; }
 .demo-tour { padding-left: 18px; } .demo-tour li { margin: 8px 0; line-height: 1.35; }

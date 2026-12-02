@@ -302,7 +302,7 @@ function renderWeek(body, s, next = false) {
     <p class="tiny muted">Gleicher Aufbau wie diese Woche: tauschen, selbst wählen, Zutaten anpassen, überspringen. Gekocht und „Anders gegessen“ gibt es erst, wenn die Woche da ist.</p>` : '';
   const firstOpen = p.days.find(x => x.status === 'geplant' && daysTo(x.date) >= 0)?.date;
   const isOpen = d => dayOpen.has(d.date) ? dayOpen.get(d.date) : (daysTo(d.date) === 0 || (!p.days.some(x => daysTo(x.date) === 0) && d.date === firstOpen));
-  const wrap = (d, i, pre, sum, inner, cls = '') => `<li class="plan-day ${cls} ${d.status}" data-i="${i}">${pre}<details class="day" data-date="${d.date}" ${isOpen(d) ? 'open' : ''}><summary>${sum}</summary>${inner}</details></li>`;
+  const wrap = (d, i, pre, sum, inner, cls = '') => `<li class="plan-day ${cls} ${d.status}${!next && daysTo(d.date) === 0 ? ' is-today' : ''}" data-i="${i}">${pre}<details class="day" data-date="${d.date}" ${isOpen(d) ? 'open' : ''}><summary>${sum}</summary>${inner}</details></li>`;
   const sumOf = (d, title, extra = '') => `<span class="ds-date">${dayLabel(d.date)}</span> <b>${esc(title)}</b>${d.status === 'gekocht' ? ' <span class="good-tag">✓</span>' : d.status === 'uebersprungen' ? ' <span class="muted tiny">übersprungen</span>' : ''}${extra}`;
   body.innerHTML = `${head0}${nextBar}
     <ul class="list plan-list">${p.days.map((d, i) => ({ d, i })).filter(({ d }) => inView(d)).map(({ d, i }) => {
