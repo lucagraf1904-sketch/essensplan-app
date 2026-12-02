@@ -21,6 +21,8 @@ export const DEFAULT_SETTINGS = {
   remindDinner: true,    // Erinnerung ans Abendessen (Luca: 16 Uhr voreingestellt)
   dinnerTime: '16:00',   // feste Zeit bzw. Rückfall, wenn kein Gericht geplant ist
   dinnerAuto: true,      // Erinnerung = Essenszeit minus Zubereitungszeit des geplanten Gerichts
+  mealCount: 2,          // Mahlzeiten pro Tag (meals.js), Haushalt
+  meals: null,           // Einstellungen je Mahlzeit; null = Voreinstellung für die Anzahl
   dinnerAt: '17:00',     // geplante Essenszeit
   autoOffers: true,      // Angebote automatisch suchen (Marktguru, inoffiziell; braucht Supabase)
   homeStore: 'lidl',     // Stammladen für den Preisvergleich
@@ -48,7 +50,7 @@ export const DEFAULT_SETTINGS = {
   workNoMicrowave: false,// Keine Mikrowelle am Arbeitsplatz
   budget: 0,             // Monatsbudget in € (0 = aus), Haushalt
   budgetWarnPct: 80,     // Warnung ab diesem Anteil
-  askEatenBf: true, eatenBfTime: '12:45', askEatenDin: true, eatenDinTime: '18:30', // Nachfragen, was gegessen wurde (Luca 23.11.)
+  askEatenBf: true, eatenBfTime: '', askEatenDin: true, eatenDinTime: '', // Nachfragen, was gegessen wurde (Luca 23.11.)
   askLeftovers: true,     // Nach dem Abendessen fragen: alles aufgegessen? Was passiert mit dem Rest?
   planExclude: [],       // Vom Nutzer selbst gewählte Ausschlüsse im Essensplan: [{ w: Suchwort, label, from }] (Haushalt)
   weekFish: 2, weekBeef: 1, weekVeg: 0, weekVegG: 0, // Wochenziele (Luca 23.11.): Fisch pro Woche, Rind höchstens, vegetarische Abende, Gemüse-g pro Abend

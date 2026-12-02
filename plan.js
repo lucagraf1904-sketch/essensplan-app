@@ -7,6 +7,7 @@ import { isoLocal, isFoodCat } from './categories.js';
 import { activeRecipes, loadRecipes, STARTERS, KINDS, TAGS, addStarters, upsertRecipe, updateRecipe, deleteRecipe, markCooked, recipeFromParts, parseRecipeText, needFromLine } from './recipes.js';
 import { SHIFTS, SHIFT_ORDER, SOURCES as SHIFT_SOURCES, shiftsOn, shiftOf, setShift, mealAdvice, shiftDay, shiftConf, setShiftConf, setShiftDay } from './shifts.js';
 import { getSettings, setSetting } from './settings.js';
+import { getMeals } from './meals.js';
 import { offersFor, chainName } from './offers.js';
 import { loadMeds } from './meds.js';
 import { GRUNDSTOCK, GRUNDSTOCK_SOURCE } from './suggestions.js';
@@ -52,13 +53,13 @@ function syncDigest(p = loadPlan()) {
   const s = getSettings(), t0 = isoLocal(), t1 = addDays(t0, 8);
   const days = p.days.filter(d => d.date >= t0 && d.date <= t1).map(d => {
     const m = mealOf(d), r = d.leftover ? null : recipe(d.dinner);
-    return { date: d.date, title: m.title, min: m.min || 0, method: m.method || '', status: d.status,
+    return { date: d.date, title: m.title, min: m.min || 0, method: m.method || '', status: d.status, ideas: Object.fromEntries(getMeals(s).filter(x => x.mode === 'idea').map((x, k) => [x.key, ideaText(d, x, k)])),
       steps: (r?.steps ?? []).slice(0, 40).map(x => String(x).slice(0, 400)), need: d.leftover ? [] : needOf(d, r).map(([, n]) => n) };
   });
   // Gerichteliste für „Heute gibt es …“ / „Tausche das Abendessen“ (Alexa ordnet gesprochene Namen zu)
   const seen = new Set(), recipes = [];
   for (const r of [...loadRecipes(), ...STARTERS]) { if (!r?.id || seen.has(r.id) || r.paused) continue; seen.add(r.id); recipes.push({ id: r.id, title: r.title, min: r.min || 0, ...(r.store ? { store: true } : {}) }); }
-  const dg = { days, recipes: recipes.slice(0, 150), dinnerAt: s.dinnerAt, dinnerAuto: s.dinnerAuto !== false };
+  const dg = { days, meals: getMeals(s).map(m => ({ key: m.key, name: m.name, from: m.from, to: m.to, warm: m.warm, mode: m.mode, main: m.main })), recipes: recipes.slice(0, 150), dinnerAt: s.dinnerAt, dinnerAuto: s.dinnerAuto !== false };
   const cur = localStorage.getItem(DIGEST_KEY), next = JSON.stringify(dg);
   if (cur !== next) localStorage.setItem(DIGEST_KEY, next);
 }
@@ -163,6 +164,26 @@ function score(r, i, date, chosen, forgottenUsed) {
   return { p, why };
 }
 
+// Ideen für die Mahlzeiten ohne Gericht (Einstellungen → Mahlzeiten): { breakfast (alt: erste Idee), ideas: { m1: '…' } }
+function ideaFor(m, k, i, date, used) {
+  if (m.ideas?.length) return m.ideas[(i + k) % m.ideas.length];
+  return m.warm ? 'Warme Mahlzeit nach Wahl (z. B. Reste oder Suppe)' : breakfastFor(i + k, date, used);
+}
+function ideaFields(i, date, used) {
+  const ideas = {}; getMeals().filter(m => m.mode === 'idea').forEach((m, k) => { ideas[m.key] = ideaFor(m, k, i, date, used); });
+  return { breakfast: Object.values(ideas)[0] ?? '', ideas };
+}
+const ideaText = (d, m, k) => d.ideas?.[m.key] ?? (k === 0 && d.breakfast ? d.breakfast : ideaFor(m, k, Math.max(0, daysTo(d.date)), d.date, new Set()));
+// Kopfzeilen der Tageskarte: alle Mahlzeiten des Tages mit Zeit (Ideen aus dem Plan, sonst frisch berechnet)
+function mealsHead(d) {
+  const ms = getMeals(), ideaMs = ms.filter(m => m.mode === 'idea');
+  return ms.filter(m => m.mode !== 'none').map(m => {
+    const ico = m.warm ? '🍲' : '☀️', time = `${m.from.replace(/^0/, '')}–${m.to.replace(/^0/, '')} Uhr`;
+    if (m.main) return ms.length > 1 ? `<div class="tiny muted">🍴 ${esc(m.name)} · ${time}</div>` : '';
+    const txt = ideaText(d, m, ideaMs.findIndex(x => x.key === m.key));
+    return `<div class="tiny muted">${ico} ${esc(m.name)} · ${time} · ${esc(txt)}</div>`;
+  }).join('');
+}
 function breakfastFor(i, date, used) {
   const wd = new Date(date + 'T12:00').getDay();
   const bf = BREAKFASTS.filter(b => (!b.weekend || wd === 0 || wd === 6) && !excludedBy(b));
@@ -186,10 +207,10 @@ function build(start = isoLocal(), keep = [], dry = false) {
     const date = addDays(start, i), kept = keep.find(d => d.date === date && (d.status !== 'geplant' || d.leftover || (d.pinned && recipe(d.dinner)) || (d.need && recipe(d.dinner) && !excludedBy(recipe(d.dinner)))));
     if (kept) { days.push(kept); const r = recipe(kept.dinner); if (r) chosen.push(r); continue; }
     const best = rank(i, date, chosen, forgotten)[0];
-    if (!best) { days.push({ date, dinner: null, why: [], breakfast: breakfastFor(i, date, usedBf), status: 'geplant' }); continue; }
+    if (!best) { days.push({ date, dinner: null, why: [], ...ideaFields(i, date, usedBf), status: 'geplant' }); continue; }
     if (best.sc.why.some(w => w.startsWith('Lange nicht'))) forgotten++;
     chosen.push(best.r);
-    days.push({ date, dinner: best.r.id, title: best.r.title, why: best.sc.why.slice(0, 3), breakfast: breakfastFor(i, date, usedBf), status: 'geplant' });
+    days.push({ date, dinner: best.r.id, title: best.r.title, why: best.sc.why.slice(0, 3), ...ideaFields(i, date, usedBf), status: 'geplant' });
   }
   for (const k of keep) if (!days.some(x => x.date === k.date) && daysTo(k.date) >= 7 && (k.pinned || k.draft)) days.push(k); // von Hand gewählte Tage der Folgewoche bleiben
   days.sort((a, b) => a.date.localeCompare(b.date));
@@ -213,7 +234,7 @@ function rebuildFrom(keep) {
     if (k) { days.push(k); continue; }
     const best = rank(i, date, chosen, 0)[0];
     if (best) chosen.push(best.r);
-    days.push({ date, dinner: best?.r.id ?? null, title: best?.r.title, why: best?.sc.why.slice(0, 3) ?? [], breakfast: breakfastFor(i, date, usedBf), status: 'geplant' });
+    days.push({ date, dinner: best?.r.id ?? null, title: best?.r.title, why: best?.sc.why.slice(0, 3) ?? [], ...ideaFields(i, date, usedBf), status: 'geplant' });
   }
   for (const k of keep) if (daysTo(k.date) >= 7) days.push(k); // schon geplante Folgewoche bleibt
   days.sort((a, b) => a.date.localeCompare(b.date));
@@ -317,7 +338,7 @@ function renderWeek(body, s, next = false) {
   body.innerHTML = `${head0}${ringBox}${nextBar}
     <ul class="list plan-list">${p.days.map((d, i) => ({ d, i })).filter(({ d }) => inView(d)).map(({ d, i }) => {
       const today = daysTo(d.date) === 0, r = recipe(d.dinner), m = mealOf(d);
-      const head = `${shiftLine(d.date, s)}<div class="tiny muted">☀️ 11–12:30 Uhr · ${esc(d.breakfast)}</div>`;
+      const head = `${shiftLine(d.date, s)}${mealsHead(d)}`;
       const restBox = i === restDay && rests.length ? `<div class="plan-rest">🍲 Im Kühlschrank: ${rests.map(x => `<b>${esc(x.name)}</b> (${esc(x.qty)} ${x.qty === 1 ? 'Portion' : 'Portionen'})`).join(', ')}
           <div class="tip-alts">${rests.map(x => `<button class="chip" data-act="useleft" data-rest="${x.id}">🍽️ ${today ? 'Heute' : 'Dann'} Rest essen${rests.length > 1 ? ': ' + esc(x.name.replace(/^Rest: /, '')) : ''}</button>`).join('')}</div>
           <div class="tiny muted">Das geplante Gericht rückt dann einen Tag nach hinten. Reste höchstens 2 Tage im Kühlschrank (Verbraucherzentrale).</div></div>` : '';
@@ -590,7 +611,7 @@ function ensureNextWeek(reroll = false) {
     const off = daysTo(date), best = rank(off, date, chosen, forgotten, reroll && ex?.dinner ? [ex.dinner] : [])[0];
     if (best?.sc.why.some(w => w.startsWith('Lange nicht'))) forgotten++;
     if (best) chosen.push(best.r);
-    const entry = { date, dinner: best?.r.id ?? null, title: best?.r.title, why: best?.sc.why.slice(0, 3) ?? [], breakfast: breakfastFor(off, date, usedBf), status: 'geplant', draft: true };
+    const entry = { date, dinner: best?.r.id ?? null, title: best?.r.title, why: best?.sc.why.slice(0, 3) ?? [], ...ideaFields(off, date, usedBf), status: 'geplant', draft: true };
     if (i >= 0) days[i] = entry; else days.push(entry);
     changed = true;
   }

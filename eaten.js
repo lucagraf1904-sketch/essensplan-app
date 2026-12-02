@@ -3,6 +3,7 @@
 // (qty bleibt in Packungen, auch als Bruchteil, damit Preis-Anteil, Bilanz und Ablauf wie gewohnt weiterlaufen).
 import { parseSize } from './balance.js';
 import { isoLocal, isFoodCat } from './categories.js';
+import { firstMeal, mainMeal, eatenTime } from './meals.js';
 
 const KEY = 'speisekammer.parts';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -51,7 +52,7 @@ export async function openEaten(meal = 'manual', list = null, title = '') {
   const rows = (list ?? all.filter(i => i.qty > 0 && partsOf(i))).filter(i => i.qty > 0);
   const sub = { bf: 'Antippen, wie viel gegessen wurde. Die Packungen im Vorrat werden entsprechend kleiner.', din: 'Zum Beispiel Brot oder Beilagen. Gekochtes aus dem Plan buchst du dort mit „Gekocht“.',
     cook: 'Wie viel wurde verbraucht?', manual: 'Wie viel wurde entnommen?' }[meal];
-  const heading = title || ({ bf: 'Was hast du gefrühstückt?', din: 'Was wurde zum Abendessen gegessen?' }[meal] ?? 'Teile entnehmen');
+  const heading = title || ({ bf: `Was wurde bei „${firstMeal(ctx.getSettings())?.name ?? 'der ersten Mahlzeit'}“ gegessen?`, din: `Was wurde bei „${mainMeal(ctx.getSettings()).name}“ gegessen?` }[meal] ?? 'Teile entnehmen');
   const d = Object.assign(document.createElement('dialog'), { className: 'sheet' }); document.body.appendChild(d);
   const counts = {}; let result = 'later';
   const rowHtml = i => { const p = partsOf(i), n = counts[i.id] ?? 0;
@@ -99,7 +100,7 @@ export async function openEaten(meal = 'manual', list = null, title = '') {
 // ---------- Nachfragen zu den Essenszeiten ----------
 const MEALS = { bf: { on: 'askEatenBf', at: 'eatenBfTime' }, din: { on: 'askEatenDin', at: 'eatenDinTime' } };
 const flag = (m, k) => `eaten.${k}.${m}`;
-const due = m => { const s = ctx.getSettings(), c = MEALS[m]; return s.askEaten !== false && s[c.on] && ctx.nowHM() >= s[c.at] && localStorage.getItem(flag(m, 'asked')) !== isoLocal(); };
+const due = m => { const s = ctx.getSettings(), c = MEALS[m]; if (m === 'bf' && !firstMeal(s)) return false; return s.askEaten !== false && s[c.on] && ctx.nowHM() >= eatenTime(s, m) && localStorage.getItem(flag(m, 'asked')) !== isoLocal(); };
 export const eatenPending = () => !!ctx && (due('bf') || due('din'));
 async function check() {
   if (!ctx || document.querySelector('dialog[open]')) return;
@@ -108,7 +109,7 @@ async function check() {
     const items = (await ctx.store.listItems()).filter(i => isFoodCat(i.category));
     if (!items.some(i => i.qty > 0 && partsOf(i))) { localStorage.setItem(flag(m, 'asked'), isoLocal()); continue; }
     if (document.hidden) {
-      if (ctx.canNotify() && localStorage.getItem(flag(m, 'note')) !== isoLocal()) { localStorage.setItem(flag(m, 'note'), isoLocal()); ctx.showNote(m === 'bf' ? 'Was hast du gefrühstückt?' : 'Was wurde zum Abendessen gegessen?', 'Kurz antippen, dann stimmt der Vorrat.', 'gegessen-' + m); }
+      if (ctx.canNotify() && localStorage.getItem(flag(m, 'note')) !== isoLocal()) { localStorage.setItem(flag(m, 'note'), isoLocal()); ctx.showNote(m === 'bf' ? `Was wurde bei „${firstMeal(ctx.getSettings())?.name ?? 'der ersten Mahlzeit'}“ gegessen?` : `Was wurde bei „${mainMeal(ctx.getSettings()).name}“ gegessen?`, 'Kurz antippen, dann stimmt der Vorrat.', 'gegessen-' + m); }
       return;
     }
     localStorage.setItem(flag(m, 'asked'), isoLocal());

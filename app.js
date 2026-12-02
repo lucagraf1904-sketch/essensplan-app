@@ -12,6 +12,7 @@ import { shiftOf, shiftDay, SHIFTS } from './shifts.js';
 import { scanBarcode, lookupBarcode, nutritionLine } from './barcode.js';
 import { CHAINS, chainName, listOffers, addOffer, deleteOffer, defaultUntil, offersFor, allOffers, shoppingCheck } from './offers.js';
 import { tipFor, listHints, SOURCE, ARZT } from './tips.js';
+import { getMeals, mainMeal, firstMeal, eatenTime, DEFAULT_MEALS, mealCountOf, ORD } from './meals.js';
 import { initEaten, openEaten, partsOf, partsLabel, partsLeft, configureParts, eatenPending } from './eaten.js';
 import { initOnboarding } from './onboarding.js';
 import { initAi, aiOn, parsePhoto, adaptRecipe } from './ai.js';
@@ -732,8 +733,8 @@ async function checkReminders(force = false) {
     if (dr.shift === 'S') await showNote('Vor der Spätschicht', `Um ${dr.sd.main} warm essen (z. B. die Portion von gestern)${dr.sd.snack ? ' und eine Dose für die Pause einpacken' : ''}.`, 'abendessen');
     else if (s.shiftsOn && s.myName && shiftOf(s.myName, today) === 'N' && m?.title) await showNote(`Vor der Nachtschicht: ${m.title}`, `Leicht essen und eine kleine Dose für die Nacht vorbereiten. Dauert ${fmtDur(m.totalMinutes)}.`, 'abendessen');
     else if (m?.title && m.totalMinutes) await showNote(`Jetzt anfangen: ${m.title}`, `Dauert ${fmtDur(m.totalMinutes)}, dann ist es um ${s.dinnerAt} Uhr fertig.`, 'abendessen');
-    else if (leftovers(await store.listItems()).length) await showNote('Zeit fürs Abendessen', `Reste im Kühlschrank: ${leftovers(await store.listItems()).map(i => i.name.replace(/^Rest: /, '')).join(', ')}. Gut durcherhitzen.`, 'abendessen');
-    else await showNote('Zeit fürs Abendessen', soon.length ? `Zuerst verbrauchen: ${soonText(soon.slice(0, 3))}` : 'Schau in den Vorrat, was heute weg muss.', 'abendessen');
+    else if (leftovers(await store.listItems()).length) await showNote(`${mainMeal(s).name}: Zeit zum Kochen`, `Reste im Kühlschrank: ${leftovers(await store.listItems()).map(i => i.name.replace(/^Rest: /, '')).join(', ')}. Gut durcherhitzen.`, 'abendessen');
+    else await showNote(`${mainMeal(s).name}: Zeit zum Kochen`, soon.length ? `Zuerst verbrauchen: ${soonText(soon.slice(0, 3))}` : 'Schau in den Vorrat, was heute weg muss.', 'abendessen');
   }
 }
 setInterval(checkReminders, 60000);
@@ -830,7 +831,7 @@ async function syncPush() {
     const s = getSettings();
     await store.savePush(sub.toJSON(), { remindExpiry: s.remindExpiry, expiryTime: s.expiryTime, remindDinner: s.remindDinner,
       dinnerTime: s.dinnerTime, dinnerAuto: s.dinnerAuto, dinnerAt: s.dinnerAt, warnDays: WARN_DAYS,
-      askEatenBf: s.askEatenBf, eatenBfTime: s.eatenBfTime, askEatenDin: s.askEatenDin, eatenDinTime: s.eatenDinTime, tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
+      askEatenBf: s.askEatenBf, eatenBfTime: eatenTime(s, 'bf'), askEatenDin: s.askEatenDin, eatenDinTime: eatenTime(s, 'din'), tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
     return true;
   } catch (e) { console.warn('Push-Abo fehlgeschlagen', e); return false; }
 }
@@ -1322,6 +1323,57 @@ function renderNoThaw() {
     <li><div class="tip-alts">${l.map(w => `<button type="button" class="chip accepted" data-nothaw="${esc(w)}">${esc(w)} ✕</button>`).join('') || '<span class="tiny muted">Nichts eingetragen.</span>'}
       <button type="button" class="chip" id="nothaw-add">＋ Hinzufügen</button></div></li>`;
 }
+// ---------- Mahlzeiten (meals.js) ----------
+// Alles per Antippen: Anzahl, je Mahlzeit Name, Zeit, kalt/warm, Planung (Hauptmahlzeit/Idee/nichts) und eigene Ideen.
+function renderMealsSettings() {
+  const el = $('#settings-meals'); if (!el) return;
+  const s = getSettings(), ms = getMeals(s), n = ms.length;
+  const chip = (attr, on, txt) => `<button type="button" class="chip ${on ? 'accepted' : ''}" ${attr}>${on ? '✓ ' : ''}${txt}</button>`;
+  el.innerHTML = `<li class="tiny muted">Wie viele Mahlzeiten isst du am Tag? Gilt für den Haushalt (der Plan ist gemeinsam). Eine Mahlzeit ist die Hauptmahlzeit: nur sie bekommt ein geplantes Gericht, die Erinnerung und „Gekocht“. Die anderen zeigen Ideen im Plan.</li>
+    <li><div class="tip-alts">${[1, 2, 3, 4].map(k => chip(`data-meal-count="${k}"`, k === n, `${k} ${k === 1 ? 'Mahlzeit' : 'Mahlzeiten'}`)).join('')}</div></li>
+    ${ms.map(m => `<li class="meal-card" data-mi="${m.idx}">
+      <div class="meal-top"><b>${esc(m.name)}</b>${m.main ? ' <span class="badge">🍴 Hauptmahlzeit</span>' : ''}</div>
+      <label class="time-row">Name <input class="meal-name" data-mi="${m.idx}" placeholder="${esc(n === 1 ? 'Mahlzeit' : ORD[m.idx] + ' Mahlzeit')}" value="${esc(m.name === (n === 1 ? 'Mahlzeit' : ORD[m.idx] + ' Mahlzeit') ? '' : m.name)}"></label>
+      <label class="time-row">Von <input type="time" class="meal-from" data-mi="${m.idx}" value="${esc(m.from)}"> bis <input type="time" class="meal-to" data-mi="${m.idx}" value="${esc(m.to)}"></label>
+      <div class="tip-alts">${chip(`data-meal-warm="${m.idx}" data-v="0"`, !m.warm, '🥪 Kalt')}${chip(`data-meal-warm="${m.idx}" data-v="1"`, m.warm, '🍲 Warm')}</div>
+      ${m.main ? '<div class="tiny muted">Hier plant die App ein Gericht.</div>' : `<div class="tip-alts">${chip(`data-meal-mode="${m.idx}" data-v="idea"`, m.mode === 'idea', '💡 Idee anzeigen')}${chip(`data-meal-mode="${m.idx}" data-v="none"`, m.mode === 'none', '– nichts planen')}${chip(`data-meal-main="${m.idx}"`, false, '🍴 Zur Hauptmahlzeit machen')}</div>`}
+      ${!m.main && m.mode === 'idea' ? `<div class="tiny muted">Eigene Ideen (leer = Vorschläge der App${m.warm ? ': „nach Wahl“' : ', z. B. Toast, Joghurt'}):</div>
+        <div class="tip-alts">${(m.ideas ?? []).map((t, k) => `<button type="button" class="chip accepted" data-meal-idea-del="${m.idx}" data-k="${k}">${esc(t)} ✕</button>`).join('')}<button type="button" class="chip" data-meal-idea-add="${m.idx}">＋ Idee</button></div>` : ''}
+    </li>`).join('')}
+    <li><button type="button" class="chip" id="meal-reset">Voreinstellung für ${n} ${n === 1 ? 'Mahlzeit' : 'Mahlzeiten'}</button></li>`;
+}
+function saveMeals(fn) {
+  const s = getSettings(), ms = getMeals(s).map(m => ({ name: m.name === (mealCountOf(s) === 1 ? 'Mahlzeit' : ORD[m.idx] + ' Mahlzeit') ? '' : m.name, from: m.from, to: m.to, warm: m.warm, mode: m.mode, ideas: m.ideas ?? [] }));
+  fn(ms);
+  const main = ms.findIndex(m => m.mode === 'dish');
+  setSetting('meals', ms);
+  if (main >= 0) setSetting('dinnerAt', ms[main].from); // Zeit der Hauptmahlzeit = Essenszeit für Erinnerung und Alexa
+  afterMealsChange();
+}
+const ms0 = s => mealCountOf(s);
+function afterMealsChange() {
+  renderSettings(); syncPush();
+  document.dispatchEvent(new CustomEvent('shared:changed', { detail: { key: 'speisekammer.plan' } }));
+}
+$('#tab-kitchen').addEventListener('click', async e => {
+  const c = e.target.closest('[data-meal-count]');
+  if (c) { const n = +c.dataset.mealCount; setSetting('mealCount', n); setSetting('meals', null); setSetting('eatenBfTime', ''); setSetting('eatenDinTime', '');
+    setSetting('dinnerAt', DEFAULT_MEALS[n].find(m => m.mode === 'dish').from); return afterMealsChange(); }
+  if (e.target.closest('#meal-reset')) { const n = mealCountOf(getSettings()); setSetting('meals', null); setSetting('eatenBfTime', ''); setSetting('eatenDinTime', ''); setSetting('dinnerAt', DEFAULT_MEALS[n].find(m => m.mode === 'dish').from); return afterMealsChange(); }
+  const w = e.target.closest('[data-meal-warm]'); if (w) return saveMeals(ms => { ms[+w.dataset.mealWarm].warm = w.dataset.v === '1'; });
+  const md = e.target.closest('[data-meal-mode]'); if (md) return saveMeals(ms => { ms[+md.dataset.mealMode].mode = md.dataset.v; });
+  const mn = e.target.closest('[data-meal-main]'); if (mn) return saveMeals(ms => { ms.forEach((m, i) => { m.mode = i === +mn.dataset.mealMain ? 'dish' : (m.mode === 'dish' ? 'idea' : m.mode); }); });
+  const ia = e.target.closest('[data-meal-idea-add]');
+  if (ia) { const t = await askInput('Eigene Idee', 'z. B. Haferbrei mit Beeren', ''); if (t?.trim()) saveMeals(ms => { const m = ms[+ia.dataset.mealIdeaAdd]; m.ideas = [...(m.ideas ?? []), t.trim()]; }); return; }
+  const id = e.target.closest('[data-meal-idea-del]'); if (id) return saveMeals(ms => { const m = ms[+id.dataset.mealIdeaDel]; m.ideas = (m.ideas ?? []).filter((_, k) => k !== +id.dataset.k); });
+});
+$('#tab-kitchen').addEventListener('change', e => {
+  const t = e.target; if (!t.dataset?.mi) return; const i = +t.dataset.mi;
+  if (t.classList.contains('meal-name')) saveMeals(ms => { ms[i].name = t.value.trim(); });
+  else if (t.classList.contains('meal-from') && t.value) saveMeals(ms => { ms[i].from = t.value; });
+  else if (t.classList.contains('meal-to') && t.value) saveMeals(ms => { ms[i].to = t.value; setSetting('eatenBfTime', ''); setSetting('eatenDinTime', ''); });
+});
+
 // Alexa: Koppel-Code erzeugen (Supabase), verbundene Konten zählen, trennen
 let alexaCode = null;
 async function renderAlexa(s = getSettings()) {
@@ -1389,6 +1441,7 @@ function renderSummaries(s) {
     pantry: join([`Warnung ${WARN_DAYS} ${WARN_DAYS === 1 ? 'Tag' : 'Tage'} vorher`, on(s.askFreeze, 'Einfrier-Frage'), on(s.shopSuggestions, 'Wieder kaufen')]),
     tips: s.tips ? 'An' : 'Aus',
     ai: s.aiOn !== false ? 'An' : 'Aus',
+    meals: getMeals(s).map(m => `${m.from}${m.main ? ' 🍴' : ''}`).join(' · '),
     alexa: s.alexaOn ? `An, ${['alexaToday', 'alexaPlanSet', 'alexaSteps', 'alexaPantryAsk', 'alexaPantryChange', 'alexaExpiry', 'alexaShopping', 'alexaShopSync', 'alexaCooked', 'alexaTimer', 'alexaReminder'].filter(k => s[k] !== false).length} von 11 Funktionen` : 'Aus',
     show: { minimal: 'Minimal: nur das Nötigste', normal: 'Normal', alles: 'Alles anzeigen', eigene: 'Eigene Auswahl' }[showPreset(s)],
     drinks: { off: 'Aus', a: 'A: Vorrat + Bilanz', b: 'B: + kcal', c: 'C: + Trinkzähler' }[s.drinks] ?? 'A: Vorrat + Bilanz',
@@ -1437,10 +1490,15 @@ function renderSettings() {
     $(sel).innerHTML = rows.map(([k, label, sub, parent, timeKey]) => {
       if (k === '_h') return `<li class="set-sub">${esc(label)}</li>`;
       const off = parent && !s[parent];
+      const fm = firstMeal(s), mm = mainMeal(s);
+      if (k === 'askEatenBf' && !fm) return '';
+      if (k === 'askEatenBf') label = `Nachfragen: Was wurde bei „${fm.name}“ gegessen?`;
+      if (k === 'askEatenDin') label = `Nachfragen: Was wurde bei „${mm.name}“ gegessen?`;
+      if (k === 'remindDinner') label = `Erinnerung an die Hauptmahlzeit („${mm.name}“)`;
       if (timeKey === 'dinner') return `<li class="switch-row">
         <label class="main"><span>${esc(label)}</span>
         <input type="checkbox" role="switch" class="switch" data-k="${k}" ${s[k] ? 'checked' : ''}></label>
-        ${s[k] ? `<label class="time-row">Essen um <input type="time" class="time-set" data-k="dinnerAt" value="${esc(s.dinnerAt)}"> Uhr</label>
+        ${s[k] ? `<label class="time-row">${esc(mm.name)} um <input type="time" class="time-set" data-k="dinnerAt" value="${esc(s.dinnerAt)}"> Uhr</label>
         <label class="main sub-switch"><span>Automatisch nach Zubereitungszeit<br><small class="muted">z. B. Suppe mit 1 h 15 min → Erinnerung ${minToHM(Math.max(0, hmToMin(s.dinnerAt) - 75))}</small></span>
           <input type="checkbox" role="switch" class="switch" data-k="dinnerAuto" ${s.dinnerAuto ? 'checked' : ''}></label>
         <label class="time-row">${s.dinnerAuto ? 'Ohne geplantes Gericht um' : 'Erinnern um'} <input type="time" class="time-set" data-k="dinnerTime" value="${esc(s.dinnerTime)}"> Uhr</label>` : ''}
@@ -1448,7 +1506,7 @@ function renderSettings() {
       if (timeKey) return `<li class="switch-row">
         <label class="main"><span>${esc(label)}</span>
         <input type="checkbox" role="switch" class="switch" data-k="${k}" ${s[k] ? 'checked' : ''}></label>
-        ${s[k] ? `<label class="time-row">um <input type="time" class="time-set" data-k="${timeKey}" value="${esc(s[timeKey])}"> Uhr</label>` : ''}
+        ${s[k] ? `<label class="time-row">um <input type="time" class="time-set" data-k="${timeKey}" value="${esc(s[timeKey] || (k === 'askEatenBf' ? eatenTime(s, 'bf') : eatenTime(s, 'din')))}"> Uhr</label>` : ''}
       </li>`;
       return `<li class="switch-row ${parent ? 'sub' : ''} ${off ? 'disabled' : ''}">
         <label class="main"><span>${esc(label)}${sub ? `<br><small class="muted">${esc(sub)}</small>` : ''}</span>
@@ -1463,6 +1521,7 @@ function renderSettings() {
     <button type="button" class="chip" id="me-name">${s.myName ? esc(s.myName) + ' ✎' : 'Eintragen'}</button></li>`);
   renderWeight($('#weight-box'), s.weightOn);
   renderAlexa(s);
+  renderMealsSettings();
   $('#settings-plan').insertAdjacentHTML('beforeend', renderExcludes() + renderNoThaw());
   renderMeds();
   const pre = showPreset(s);

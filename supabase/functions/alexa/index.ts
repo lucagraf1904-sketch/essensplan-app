@@ -183,7 +183,15 @@ async function today(hh: string, st: Json, off: number) {
   const at = dg?.dinnerAt ?? st.dinnerAt ?? '17:00';
   const extra = d.min ? ` Das dauert etwa ${dur(d.min)}.` : '';
   const done = d.status === 'gekocht' ? ' Das ist schon als gekocht eingetragen.' : '';
-  return reply(`${when} gibt es: ${d.title}.${extra} Essenszeit ist um ${at.replace(':', ' Uhr ').replace(/ 00$/, '')}.${done}`);
+  const say = (hmm: string) => hmm.replace(':', ' Uhr ').replace(/ 00$/, '');
+  const meals: Json[] = dg?.meals ?? [];
+  if (meals.length > 1) { // mehrere Mahlzeiten: alle der Reihe nach vorlesen
+    const parts = meals.filter(m => m.mode !== 'none').map(m => m.main
+      ? `${m.name} um ${say(m.from)}: ${d.title}.${extra}${done}`
+      : `${m.name} um ${say(m.from)}: ${d.ideas?.[m.key] ?? 'nach Wahl'}.`);
+    return reply(`${when}. ${parts.join(' ')}`);
+  }
+  return reply(`${when} gibt es: ${d.title}.${extra} Essenszeit ist um ${say(at)}.${done}`);
 }
 async function ingredients(hh: string) {
   const { d } = await digestDay(hh, berlin().date);

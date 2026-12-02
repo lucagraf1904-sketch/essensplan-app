@@ -576,3 +576,8 @@ dialog.dish[open] { animation: dish-in .45s var(--spring); }
 .dish-bar button { flex: 1 1 40%; }
 .dish-bar:empty { display: none; }
 .dish-bar button.primary { flex-basis: 100%; }
+
+.meal-card { display: block !important; }
+.meal-card .meal-top { margin-bottom: 6px; }
+.meal-card .time-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.meal-card .meal-name { flex: 1; min-width: 0; }
