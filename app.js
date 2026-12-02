@@ -6,6 +6,7 @@ import { getSettings, setSetting, tipsOn, showPreset, applyShowPreset, hasOwnSho
 import { initShared, HOUSEHOLD_KEYS, MEMBER_KEYS, MERGE_KEYS, mergePlan, canon, BASEK, DIRTY } from './shared.js';
 import { renderWeight, setWeight, weekStart } from './weight.js';
 import { initPlan } from './plan.js';
+import { ringsHtml } from './rings.js';
 import { CARDS, GROUPS, SOURCES as MED_SOURCES, PURPOSE, NOTICE, EMERGENCY, EXCLUDE_NOTE, loadMeds, saveMeds } from './meds.js';
 import { shiftOf, shiftDay, SHIFTS } from './shifts.js';
 import { scanBarcode, lookupBarcode, nutritionLine } from './barcode.js';
@@ -146,6 +147,15 @@ async function renderPantry(useCache) {
   $('#warn-box').innerHTML = soonW.length && sh.showWarnBox
     ? `<div class="warn">⚠️ ${soonW.length} Artikel ${soonW.length === 1 ? 'läuft' : 'laufen'} bald ab: ${soonW.slice(0, 5).map(i => esc(i.name)).join(', ')}${soonW.length > 5 ? ' …' : ''}</div>`
     : '';
+  // Fortschrittsringe: Ablauf-Status aller Lebensmittel mit Datum (Gefrorenes zählt als frisch)
+  const dated = items.filter(i => isFoodCat(i.category) && daysLeft(i.expiry) != null);
+  const st = { fresh: 0, soon: 0, gone: 0 };
+  for (const i of dated) { const d = daysLeft(i.expiry); if (d < 0) st.gone++; else if (d <= WARN_DAYS) st.soon++; else st.fresh++; }
+  $('#pantry-rings').innerHTML = sh.showExpiryBadge && dated.length >= 3 ? ringsHtml([
+    { value: st.fresh, max: dated.length, color: 'var(--green)', label: 'Frisch', sub: `von ${dated.length}` },
+    { value: st.soon, max: dated.length, color: 'var(--orange)', label: 'Bald fällig', sub: `bis ${WARN_DAYS} ${WARN_DAYS === 1 ? 'Tag' : 'Tage'}` },
+    { value: st.gone, max: dated.length, color: 'var(--red)', label: 'Abgelaufen', sub: st.gone ? 'prüfen' : 'nichts' },
+  ]) : '';
   checkMinStock(items);
   renderLeftovers(items);
   budgetWarn();
@@ -1595,7 +1605,7 @@ function showDebug() {
   const el = $('#app-version'); if (!el) return;
   const g = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return localStorage.getItem(k); } };
   const d = g('speisekammer.dbg'), d2 = g('speisekammer.dbg2'), d3 = g('speisekammer.dbg3'), t = s => s ? String(s).slice(11, 19) : '–';
-  el.textContent = `Version v76 · Start ${t(d?.at)}: ${d?.diff?.length ? 'Server überschrieb ' + d.diff.join('; ') : 'nichts überschrieben'} · zuletzt gesendet ${t(d2?.at)} (${d2?.key?.replace('speisekammer.', '') ?? '–'}) · beim Server angekommen ${t(d3)}`;
+  el.textContent = `Version v77 · Start ${t(d?.at)}: ${d?.diff?.length ? 'Server überschrieb ' + d.diff.join('; ') : 'nichts überschrieben'} · zuletzt gesendet ${t(d2?.at)} (${d2?.key?.replace('speisekammer.', '') ?? '–'}) · beim Server angekommen ${t(d3)}`;
 }
 document.addEventListener('shared:saved', showDebug); document.addEventListener('shared:error', e => { const el = $('#app-version'); if (el) el.textContent = 'Speicherfehler: ' + e.detail.message; });
 setTimeout(showDebug, 3000);

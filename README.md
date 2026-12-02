@@ -221,3 +221,8 @@ Rein optischer Umbau, keine Funktion geändert. Vorlage: Entwurf „F1 Listen mi
 - Alle Dialoge sind Sheets von unten mit Griff; Knopfzeile bleibt unten sichtbar. Tastatur öffnet sich weiter erst beim Antippen eines Feldes.
 - Touch-Ziele mindestens 44 px, Eingabefelder mindestens 16 px (kein Zoom), `safe-area-inset-*` für Notch und Home-Leiste.
 - Wischen im Vorrat wie bisher (links: Aufgebraucht/Entsorgt, rechts: Einkaufsliste/Bearbeiten), jetzt in iOS-Farben.
+
+## v77: Gericht im Vollbild und Fortschrittsringe (Luca 2.12.)
+Nur Anzeige, keine neuen Daten, keine Änderung an Schema oder Edge Functions.
+- **Gericht im Vollbild (F2):** Im Plan hat jeder Tag mit Gericht den Knopf „📖 Gericht ansehen“ (am Heute-Kärtchen gleich oben). Er öffnet eine Vollbild-Ansicht (`openDish` in `plan.js`) mit Farbfläche je Art, Dauer/kcal/Art, Gründen aus dem Plan, „Zubereitung mit“ (Gerät aus dem Rezept und Eigenschaften), Zutaten mit Status „im Vorrat“, „auftauen“, „auf der Liste“ oder „fehlt“ und nummerierten Schritten. Unten: „Gekocht“, „Anders gegessen“, „Fehlendes auf die Liste“ bzw. „Rückgängig“. Diese Knöpfe lösen dieselbe Plan-Aktion aus wie im Tages-Eintrag (`onClick`), nichts ist doppelt programmiert. Für die nächste Woche gibt es kein „Gekocht“. Schließen: „‹“ oben links, Wisch vom linken Rand nach rechts oder Escape.
+- **Fortschrittsringe (F3):** `rings.js`. Im Plan: Fisch (Ziel `weekFish`), Fleisch (rot, wenn mehr Rind als `weekBeef`), vegetarische Abende (nur mit Ziel `weekVeg`) und Gekochtes der Woche. Im Vorrat: frisch, bald fällig (bis zur Warnfrist) und abgelaufen, nur wenn das Ablauf-Badge eingeschaltet ist und mindestens 3 Lebensmittel ein Datum haben. Im Dunkelmodus leuchten die Ringe leicht.
