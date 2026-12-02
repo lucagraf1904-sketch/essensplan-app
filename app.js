@@ -6,6 +6,7 @@ import { getSettings, setSetting, tipsOn, showPreset, applyShowPreset, hasOwnSho
 import { initShared, HOUSEHOLD_KEYS, MEMBER_KEYS, MERGE_KEYS, mergePlan, canon, BASEK, DIRTY } from './shared.js';
 import { renderWeight, setWeight, weekStart } from './weight.js';
 import { initPlan } from './plan.js';
+import { ringsHtml } from './rings.js';
 import { CARDS, GROUPS, SOURCES as MED_SOURCES, PURPOSE, NOTICE, EMERGENCY, EXCLUDE_NOTE, loadMeds, saveMeds } from './meds.js';
 import { shiftOf, shiftDay, SHIFTS } from './shifts.js';
 import { scanBarcode, lookupBarcode, nutritionLine } from './barcode.js';
@@ -37,7 +38,7 @@ function expiryBadge(d, frozen = false) {
   if (d < 0) return `<span class="badge expired">seit ${-d} T abgelaufen</span>`;
   if (d === 0) return '<span class="badge expired">heute</span>';
   if (d <= WARN_DAYS) return `<span class="badge soon">noch ${d} T</span>`;
-  return `<span class="badge">noch ${d} T</span>`;
+  return `<span class="badge fresh">noch ${d} T</span>`;
 }
 
 // ---------- Dialoge ohne Tastatur beim Öffnen ----------
@@ -55,13 +56,44 @@ HTMLDialogElement.prototype.showModal = function () {
 };
 
 // ---------- Tabs ----------
+const TAB_TITLES = { pantry: 'Vorrat', scan: 'Kassenbon', plan: 'Essensplan', shop: 'Einkaufsliste', log: 'Verlauf', kitchen: 'Einstellungen' };
 document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => {
-  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('active', x === b));
+  const again = b.classList.contains('active');
+  document.querySelectorAll('nav button').forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-selected', x === b); });
+  $('#large-title').textContent = $('#bar-title').textContent = TAB_TITLES[b.dataset.tab] ?? '';
+  swClose?.();
+  // Wie bei iOS: neuer Tab beginnt oben; nochmal auf den aktiven Tab tippen scrollt sanft nach oben
+  window.scrollTo({ top: 0, behavior: again ? 'smooth' : 'auto' });
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab));
   $('#fab').classList.toggle('hidden', b.dataset.tab !== 'pantry');
   if (b.dataset.tab === 'log') renderLog();
   if (b.dataset.tab === 'shop') { renderShop(); }
 }));
+
+// ---------- Navigationsleiste: kleiner Titel + Unschärfe, sobald der große Titel weggescrollt ist ----------
+{
+  let ticking = false;
+  const upd = () => { ticking = false; const h = $('#large-title'), bar = $('.topbar'); if (h && bar) document.body.classList.toggle('scrolled', h.getBoundingClientRect().bottom <= bar.getBoundingClientRect().bottom + 4); };
+  addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(upd); } }, { passive: true });
+  upd();
+}
+
+// ---------- Darstellung: Automatisch / Hell / Dunkel (nur dieses Gerät) ----------
+const THEME_KEY = 'speisekammer.theme';
+function applyTheme() {
+  const t = localStorage.getItem(THEME_KEY) || 'auto';
+  if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+  document.querySelectorAll('[data-theme-set]').forEach(b => { b.classList.toggle('active', b.dataset.themeSet === t); b.setAttribute('aria-pressed', b.dataset.themeSet === t); });
+  // Statusleisten-Farbe passend zur gewählten Darstellung
+  const metas = document.querySelectorAll('meta[name="theme-color"]');
+  metas.forEach(m => { if (!m.dataset.orig) m.dataset.orig = m.content; m.content = t === 'auto' ? m.dataset.orig : (t === 'dark' ? '#000000' : '#f2f2f7'); });
+}
+$('#theme-pick')?.addEventListener('click', e => {
+  const b = e.target.closest('[data-theme-set]'); if (!b) return;
+  if (b.dataset.themeSet === 'auto') localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, b.dataset.themeSet);
+  applyTheme();
+});
+applyTheme();
 
 // ---------- Vorrat ----------
 let pantryCache = null;
@@ -115,6 +147,15 @@ async function renderPantry(useCache) {
   $('#warn-box').innerHTML = soonW.length && sh.showWarnBox
     ? `<div class="warn">⚠️ ${soonW.length} Artikel ${soonW.length === 1 ? 'läuft' : 'laufen'} bald ab: ${soonW.slice(0, 5).map(i => esc(i.name)).join(', ')}${soonW.length > 5 ? ' …' : ''}</div>`
     : '';
+  // Fortschrittsringe: Ablauf-Status aller Lebensmittel mit Datum (Gefrorenes zählt als frisch)
+  const dated = items.filter(i => isFoodCat(i.category) && daysLeft(i.expiry) != null);
+  const st = { fresh: 0, soon: 0, gone: 0 };
+  for (const i of dated) { const d = daysLeft(i.expiry); if (d < 0) st.gone++; else if (d <= WARN_DAYS) st.soon++; else st.fresh++; }
+  $('#pantry-rings').innerHTML = sh.showExpiryBadge && dated.length >= 3 ? ringsHtml([
+    { value: st.fresh, max: dated.length, color: 'var(--green)', label: 'Frisch', sub: `von ${dated.length}` },
+    { value: st.soon, max: dated.length, color: 'var(--orange)', label: 'Bald fällig', sub: `bis ${WARN_DAYS} ${WARN_DAYS === 1 ? 'Tag' : 'Tage'}` },
+    { value: st.gone, max: dated.length, color: 'var(--red)', label: 'Abgelaufen', sub: st.gone ? 'prüfen' : 'nichts' },
+  ]) : '';
   checkMinStock(items);
   renderLeftovers(items);
   budgetWarn();
@@ -606,7 +647,7 @@ $('#weight-box').addEventListener('click', async e => {
 $('#month-stats').addEventListener('click', async e => {
   const seg = e.target.closest('.seg button');
   if (seg) {
-    document.querySelectorAll('.seg button').forEach(b => b.classList.toggle('active', b === seg));
+    seg.closest('.seg').querySelectorAll('button').forEach(b => b.classList.toggle('active', b === seg));
     $('#bal-product').classList.toggle('hidden', seg.dataset.view !== 'product');
     $('#bal-cat').classList.toggle('hidden', seg.dataset.view !== 'cat');
     return;
@@ -1564,7 +1605,7 @@ function showDebug() {
   const el = $('#app-version'); if (!el) return;
   const g = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return localStorage.getItem(k); } };
   const d = g('speisekammer.dbg'), d2 = g('speisekammer.dbg2'), d3 = g('speisekammer.dbg3'), t = s => s ? String(s).slice(11, 19) : '–';
-  el.textContent = `Version v75 · Start ${t(d?.at)}: ${d?.diff?.length ? 'Server überschrieb ' + d.diff.join('; ') : 'nichts überschrieben'} · zuletzt gesendet ${t(d2?.at)} (${d2?.key?.replace('speisekammer.', '') ?? '–'}) · beim Server angekommen ${t(d3)}`;
+  el.textContent = `Version v77 · Start ${t(d?.at)}: ${d?.diff?.length ? 'Server überschrieb ' + d.diff.join('; ') : 'nichts überschrieben'} · zuletzt gesendet ${t(d2?.at)} (${d2?.key?.replace('speisekammer.', '') ?? '–'}) · beim Server angekommen ${t(d3)}`;
 }
 document.addEventListener('shared:saved', showDebug); document.addEventListener('shared:error', e => { const el = $('#app-version'); if (el) el.textContent = 'Speicherfehler: ' + e.detail.message; });
 setTimeout(showDebug, 3000);

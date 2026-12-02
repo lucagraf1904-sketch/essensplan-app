@@ -212,3 +212,17 @@ Neu neben „Badezimmer“: „Geschenke & Deko“ (Geschenkpapier, Kerzen, Weih
 
 ## v75: Alexa steuert die ganze Speisekammer (Luca 2.12.)
 Neue Intents in `supabase/functions/alexa` und `alexa/interaction-model.de-DE.json`: Gericht setzen (`GerichtSetzenIntent`, mit Datum) und tauschen, Wochenplan, „anders gegessen“, „übersprungen“, Vorrat mit Menge, entfernen und wegwerfen, Einkaufsliste streichen, fehlende Zutaten auf die Liste. Der Alexa-Plan (`speisekammer.alexaDigest`) enthält jetzt eine Gerichteliste (`recipes`) und wird von der Function nach Änderungen sofort angepasst. Neuer Schalter `alexaPlanSet` („Gericht setzen und tauschen“), „Gekocht-Meldung“ heißt „Mahlzeit melden“. Alexa-„Anders gegessen“ setzt `eatPending` am Plantag; die App öffnet beim nächsten Plan-Besuch „Was wurde gegessen?“ mit dem Namen vorbelegt. Neu bei Amazon einspielen: das Interaktionsmodell (JSON Editor → Save → Build).
+
+## v76: Oberfläche im iOS-Stil (Luca 2.12.)
+Rein optischer Umbau, keine Funktion geändert. Vorlage: Entwurf „F1 Listen mit Frische-Chips“, dazu ein großes Heute-Kärtchen im Plan (Richtung F2) und echtes Schwarz im Dunkelmodus (F3).
+- Farben = iOS-Systemfarben als CSS-Variablen (`style.css` oben). Hell/Dunkel folgt dem iPhone; unter Einstellungen → Anzeige → **Darstellung** lässt sich „Hell“ oder „Dunkel“ fest wählen (`speisekammer.theme`, nur dieses Gerät, wird nicht abgeglichen). Ein kleines Script im `<head>` setzt `data-theme` vor dem ersten Zeichnen.
+- Navigationsleiste oben mit großem Titel je Tab (Large Title); beim Scrollen erscheint der kleine Titel mit Unschärfe. Tab-Leiste unten mit Unschärfe und Linien-Symbolen. Erneutes Tippen auf den aktiven Tab scrollt nach oben.
+- Listen als „Inset Grouped“ (abgerundete Gruppe, Trennlinien), Ablauf als farbige Frische-Chips (grün frisch, orange bald, rot abgelaufen, blau gefroren).
+- Alle Dialoge sind Sheets von unten mit Griff; Knopfzeile bleibt unten sichtbar. Tastatur öffnet sich weiter erst beim Antippen eines Feldes.
+- Touch-Ziele mindestens 44 px, Eingabefelder mindestens 16 px (kein Zoom), `safe-area-inset-*` für Notch und Home-Leiste.
+- Wischen im Vorrat wie bisher (links: Aufgebraucht/Entsorgt, rechts: Einkaufsliste/Bearbeiten), jetzt in iOS-Farben.
+
+## v77: Gericht im Vollbild und Fortschrittsringe (Luca 2.12.)
+Nur Anzeige, keine neuen Daten, keine Änderung an Schema oder Edge Functions.
+- **Gericht im Vollbild (F2):** Im Plan hat jeder Tag mit Gericht den Knopf „📖 Gericht ansehen“ (am Heute-Kärtchen gleich oben). Er öffnet eine Vollbild-Ansicht (`openDish` in `plan.js`) mit Farbfläche je Art, Dauer/kcal/Art, Gründen aus dem Plan, „Zubereitung mit“ (Gerät aus dem Rezept und Eigenschaften), Zutaten mit Status „im Vorrat“, „auftauen“, „auf der Liste“ oder „fehlt“ und nummerierten Schritten. Unten: „Gekocht“, „Anders gegessen“, „Fehlendes auf die Liste“ bzw. „Rückgängig“. Diese Knöpfe lösen dieselbe Plan-Aktion aus wie im Tages-Eintrag (`onClick`), nichts ist doppelt programmiert. Für die nächste Woche gibt es kein „Gekocht“. Schließen: „‹“ oben links, Wisch vom linken Rand nach rechts oder Escape.
+- **Fortschrittsringe (F3):** `rings.js`. Im Plan: Fisch (Ziel `weekFish`), Fleisch (rot, wenn mehr Rind als `weekBeef`), vegetarische Abende (nur mit Ziel `weekVeg`) und Gekochtes der Woche. Im Vorrat: frisch, bald fällig (bis zur Warnfrist) und abgelaufen, nur wenn das Ablauf-Badge eingeschaltet ist und mindestens 3 Lebensmittel ein Datum haben. Im Dunkelmodus leuchten die Ringe leicht.
