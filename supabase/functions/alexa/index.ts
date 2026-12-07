@@ -99,6 +99,11 @@ Deno.serve(async req => {
   const on = (k: string) => st[k] !== false;
   const off = () => reply('Diese Funktion ist in den Einstellungen der Speisekammer ausgeschaltet.');
 
+  // Fragen wie „was gibt es heute zum Essen“ landen manchmal bei den Freitext-Befehlen (Gericht setzen/gegessen). Das ist eine Frage, kein Befehl.
+  if (['GerichtSetzenIntent', 'AndersGegessenIntent'].includes(name)) {
+    const g = slot(intent, 'gericht').toLowerCase();
+    if (/^(was|welche[sn]?|wie)\b/.test(g) || /\b(zu|zum)\s+essen$/.test(g)) return on('alexaToday') ? await today(hh, st, /morgen/.test(g) ? 1 : 0) : off();
+  }
   try {
     switch (name) {
       case 'Launch':

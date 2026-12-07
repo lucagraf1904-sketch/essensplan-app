@@ -71,17 +71,29 @@
           "name": "HeuteIntent",
           "samples": [
             "was gibt es heute zu essen",
+            "was gibt es heute zum essen",
             "was gibt es heute",
+            "was gibt es heute zum abendessen",
+            "was gibt's heute",
+            "was gibt's heute zu essen",
+            "was essen wir heute",
+            "was kochen wir heute",
             "was koche ich heute",
             "was gibt es zum abendessen",
-            "was steht heute auf dem plan"
+            "was steht heute auf dem plan",
+            "was steht heute auf dem speiseplan",
+            "welches gericht gibt es heute"
           ]
         },
         {
           "name": "MorgenIntent",
           "samples": [
             "was gibt es morgen zu essen",
+            "was gibt es morgen zum essen",
             "was gibt es morgen",
+            "was gibt's morgen",
+            "was essen wir morgen",
+            "was kochen wir morgen",
             "was koche ich morgen"
           ]
         },
