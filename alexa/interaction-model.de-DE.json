@@ -268,12 +268,22 @@
           "name": "GerichtSetzenIntent",
           "samples": [
             "heute gibt es {gericht}",
+            "heute abend gibt es {gericht}",
             "morgen gibt es {gericht}",
+            "morgen abend gibt es {gericht}",
             "übermorgen gibt es {gericht}",
             "wir essen heute {gericht}",
             "wir essen morgen {gericht}",
+            "heute essen wir {gericht}",
+            "heute kochen wir {gericht}",
             "plane {gericht} ein",
-            "setze {gericht} auf den plan"
+            "setze {gericht} auf den plan",
+            "ändere das abendessen auf {gericht}",
+            "ändere das abendessen heute auf {gericht}",
+            "ändere das abendessen morgen auf {gericht}",
+            "tausche das abendessen gegen {gericht}",
+            "ersetze das abendessen durch {gericht}",
+            "mach {gericht} daraus"
           ],
           "slots": [
             {

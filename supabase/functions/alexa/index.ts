@@ -412,8 +412,7 @@ async function setDinner(hh: string, name: string, dSlot: string) {
   return reply(`${capital(dayName(date))} gibt es: ${r.title}.${made ? ' Das Gericht war neu und ist ohne Zutaten angelegt. Ergänze sie in der App.' : ''}`);
 }
 async function swapDinner(hh: string, dSlot: string) {
-  const sd = splitDate(name, dSlot); name = sd.term; if (!name) return reply('Was habt ihr gegessen?', { end: false, reprompt: 'Zum Beispiel: wir haben Pizza gegessen.' });
-  const date = sd.date, plan = await loadPlan(hh), d = plan?.days?.find((x: Json) => x.date === date);
+  const date = dateOf(dSlot), plan = await loadPlan(hh), d = plan?.days?.find((x: Json) => x.date === date);
   if (!d) return reply(`Für ${dayName(date)} gibt es keinen Plantag.`);
   const dg = await getData(hh, 'speisekammer.alexaDigest');
   const used = new Set((plan!.days as Json[]).map(x => x.dinner).filter(Boolean));
@@ -425,8 +424,9 @@ async function swapDinner(hh: string, dSlot: string) {
 }
 // Anders gegessen: Tag als gegessen eintragen; die App fragt beim nächsten Öffnen, was aus dem Vorrat weg ist
 async function ateOther(hh: string, name: string, dSlot: string) {
+  const sd = splitDate(name, dSlot); name = sd.term;
   if (!name) return reply('Was habt ihr gegessen?', { end: false, reprompt: 'Zum Beispiel: wir haben Pizza gegessen.' });
-  const date = dateOf(dSlot), plan = await loadPlan(hh), d = plan?.days?.find((x: Json) => x.date === date);
+  const date = sd.date, plan = await loadPlan(hh), d = plan?.days?.find((x: Json) => x.date === date);
   if (!d) return reply(`Für ${dayName(date)} gibt es keinen Plantag.`);
   const dg = await getData(hh, 'speisekammer.alexaDigest');
   const r = findRecipe(dg?.recipes ?? [], name), title = r?.title ?? capital(name);
