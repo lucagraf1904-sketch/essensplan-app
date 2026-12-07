@@ -89,7 +89,7 @@ Deno.serve(async req => {
   const name: string = type === 'LaunchRequest' ? 'Launch' : intent.name;
 
   // Koppelung
-  if (name === 'VerbindenIntent') return link(userId, slot(intent, 'code'));
+  if (name === 'VerbindenIntent' || (slot(intent, 'code') && name !== 'AMAZON.StopIntent')) return link(userId, slot(intent, 'code'));
   const { data: lk } = await sb.from('alexa_links').select('household_id').eq('user_id', userId).maybeSingle();
   if (!lk) return reply('Dieses Alexa-Konto ist noch nicht mit deiner Speisekammer verbunden. Öffne in der App die Einstellungen, dann Alexa, und tippe auf Code erzeugen. Danach sage: verbinde mit Code, und die vier Ziffern.',
     { end: false, reprompt: 'Sage: verbinde mit Code, und die vier Ziffern aus der App.' });

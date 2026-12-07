@@ -230,7 +230,12 @@
           "samples": [
             "verbinde mit code {code}",
             "koppeln mit code {code}",
-            "der code ist {code}"
+            "der code ist {code}",
+            "verbinde code {code}",
+            "mit code {code}",
+            "code {code}",
+            "mein code ist {code}",
+            "{code}"
           ],
           "slots": [
             {
