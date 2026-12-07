@@ -132,18 +132,12 @@
           "samples": [
             "füge {artikel} zum vorrat hinzu",
             "lege {artikel} in den vorrat",
-            "wir haben {artikel} gekauft",
-            "füge {menge} {artikel} zum vorrat hinzu",
-            "wir haben {menge} {artikel} gekauft"
+            "wir haben {artikel} gekauft"
           ],
           "slots": [
             {
               "name": "artikel",
               "type": "AMAZON.SearchQuery"
-            },
-            {
-              "name": "menge",
-              "type": "AMAZON.NUMBER"
             }
           ]
         },
@@ -153,17 +147,12 @@
             "{artikel} ist aufgebraucht",
             "{artikel} ist alle",
             "wir haben {artikel} verbraucht",
-            "buche {artikel} ab",
-            "wir haben {menge} {artikel} verbraucht"
+            "buche {artikel} ab"
           ],
           "slots": [
             {
               "name": "artikel",
               "type": "AMAZON.SearchQuery"
-            },
-            {
-              "name": "menge",
-              "type": "AMAZON.NUMBER"
             }
           ]
         },
@@ -261,20 +250,18 @@
         {
           "name": "GerichtSetzenIntent",
           "samples": [
-            "{datum} gibt es {gericht}",
-            "plane {gericht} für {datum} ein",
-            "wir essen {datum} {gericht}",
-            "setze {gericht} auf den plan",
-            "heute gibt es {gericht}"
+            "heute gibt es {gericht}",
+            "morgen gibt es {gericht}",
+            "übermorgen gibt es {gericht}",
+            "wir essen heute {gericht}",
+            "wir essen morgen {gericht}",
+            "plane {gericht} ein",
+            "setze {gericht} auf den plan"
           ],
           "slots": [
             {
               "name": "gericht",
               "type": "AMAZON.SearchQuery"
-            },
-            {
-              "name": "datum",
-              "type": "AMAZON.DATE"
             }
           ]
         },
@@ -297,19 +284,15 @@
           "name": "AndersGegessenIntent",
           "samples": [
             "wir haben {gericht} gegessen",
-            "{datum} haben wir {gericht} gegessen",
-            "wir haben anders gegessen {gericht}",
+            "gestern haben wir {gericht} gegessen",
+            "gestern gab es {gericht}",
             "es gab {gericht}",
-            "{datum} gab es {gericht}"
+            "wir haben anders gegessen {gericht}"
           ],
           "slots": [
             {
               "name": "gericht",
               "type": "AMAZON.SearchQuery"
-            },
-            {
-              "name": "datum",
-              "type": "AMAZON.DATE"
             }
           ]
         },

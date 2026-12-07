@@ -262,6 +262,7 @@ async function expiring(hh: string) {
 }
 async function pantryAdd(hh: string, term: string, menge = '') {
   if (!term) return reply('Was soll ich in den Vorrat legen?', { end: false, reprompt: 'Zum Beispiel: füge Butter zum Vorrat hinzu.' });
+  const sq = splitQty(term, menge); term = sq.term; menge = sq.qty;
   const qty = Math.min(99, Math.max(1, parseInt(menge, 10) || 1));
   await sb.from('items').insert({ household_id: hh, name: capital(term), qty, unit: 'Stk', category: 'Sonstiges', location: 'Vorratsschrank' });
   return reply(`${qty > 1 ? qty + ' mal ' : ''}${capital(term)} liegt jetzt im Vorrat. Kategorie und Ablaufdatum kannst du in der App ergänzen.`);
@@ -283,6 +284,7 @@ async function pantryWaste(hh: string, term: string) {
 }
 async function pantryUse(hh: string, term: string, menge = '') {
   if (!term) return reply('Was ist aufgebraucht?', { end: false, reprompt: 'Zum Beispiel: Milch ist aufgebraucht.' });
+  const sq = splitQty(term, menge); term = sq.term; menge = sq.qty;
   const it = await findItems(hh, term);
   if (!it.length) return reply(`${capital(term)} habe ich im Vorrat nicht gefunden.`);
   const i = it[0], used = Math.min(Math.max(1, parseInt(menge, 10) || 1), +i.qty);
@@ -337,6 +339,30 @@ async function shopSync(hh: string, ctx: Json) {
 // ---------- Plan ändern ----------
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 const dateOf = (slotVal: string) => /^\d{4}-\d{2}-\d{2}$/.test(slotVal) ? slotVal : berlin().date;
+// Amazon erlaubt SearchQuery nicht zusammen mit anderen Slots in einem Satz: Datum und Menge stehen deshalb im Freitext und werden hier herausgelöst.
+const WD = ['sonntag', 'montag', 'dienstag', 'mittwoch', 'donnerstag', 'freitag', 'samstag'];
+function splitDate(text: string, dSlot: string): { term: string; date: string } {
+  let t = String(text ?? '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dSlot)) return { term: t, date: dSlot };
+  const today = berlin().date, words = ['übermorgen', 'morgen', 'heute', 'gestern', ...WD.slice(1), WD[0]];
+  for (const w of words) {
+    const re = new RegExp(`^(?:am\\s+)?${w}\\s+|\\s+(?:am\\s+)?${w}$`, 'i');
+    if (!re.test(t)) continue;
+    t = t.replace(re, '').trim();
+    const off = w === 'übermorgen' ? 2 : w === 'morgen' ? 1 : w === 'gestern' ? -1 : w === 'heute' ? 0
+      : ((WD.indexOf(w) - new Date(today + 'T12:00:00Z').getUTCDay() + 7) % 7 || 7);
+    return { term: t, date: addDays(today, off) };
+  }
+  return { term: t, date: today };
+}
+const NUMW: Record<string, number> = { ein: 1, eine: 1, einen: 1, einem: 1, zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10 };
+function splitQty(text: string, mSlot: string): { term: string; qty: string } {
+  const t = String(text ?? '').trim();
+  if (mSlot) return { term: t, qty: mSlot };
+  const m = t.match(/^(\d+|[a-zäöüß]+)\s+(?:mal\s+|stück\s+|packungen?\s+|packung\s+)?(.+)$/i);
+  if (m) { const n = /^\d+$/.test(m[1]) ? m[1] : NUMW[m[1].toLowerCase()] ? String(NUMW[m[1].toLowerCase()]) : ''; if (n) return { term: m[2], qty: n }; }
+  return { term: t, qty: '' };
+}
 const dayName = (iso: string) => iso === berlin().date ? 'heute' : iso === berlin(1).date ? 'morgen' : day(iso);
 function findRecipe(recipes: Json[], q: string): Json | null {
   const n = norm(q); if (!n) return null;
@@ -367,7 +393,8 @@ async function assignRecipe(hh: string, plan: Json, d: Json, r: Json) {
 }
 async function setDinner(hh: string, name: string, dSlot: string) {
   if (!name) return reply('Welches Gericht soll es geben?', { end: false, reprompt: 'Zum Beispiel: heute gibt es Spaghetti.' });
-  const date = dateOf(dSlot), plan = await loadPlan(hh), d = plan?.days?.find((x: Json) => x.date === date);
+  const sd = splitDate(name, dSlot); name = sd.term; if (!name) return reply('Welches Gericht soll es geben?', { end: false, reprompt: 'Zum Beispiel: heute gibt es Spaghetti.' });
+  const date = sd.date, plan = await loadPlan(hh), d = plan?.days?.find((x: Json) => x.date === date);
   if (!d) return reply(`Für ${dayName(date)} gibt es keinen Plantag. Öffne die App, damit der Plan angelegt wird.`);
   const dg = await getData(hh, 'speisekammer.alexaDigest');
   let r = findRecipe(dg?.recipes ?? [], name), made = false;
@@ -380,7 +407,8 @@ async function setDinner(hh: string, name: string, dSlot: string) {
   return reply(`${capital(dayName(date))} gibt es: ${r.title}.${made ? ' Das Gericht war neu und ist ohne Zutaten angelegt. Ergänze sie in der App.' : ''}`);
 }
 async function swapDinner(hh: string, dSlot: string) {
-  const date = dateOf(dSlot), plan = await loadPlan(hh), d = plan?.days?.find((x: Json) => x.date === date);
+  const sd = splitDate(name, dSlot); name = sd.term; if (!name) return reply('Was habt ihr gegessen?', { end: false, reprompt: 'Zum Beispiel: wir haben Pizza gegessen.' });
+  const date = sd.date, plan = await loadPlan(hh), d = plan?.days?.find((x: Json) => x.date === date);
   if (!d) return reply(`Für ${dayName(date)} gibt es keinen Plantag.`);
   const dg = await getData(hh, 'speisekammer.alexaDigest');
   const used = new Set((plan!.days as Json[]).map(x => x.dinner).filter(Boolean));
