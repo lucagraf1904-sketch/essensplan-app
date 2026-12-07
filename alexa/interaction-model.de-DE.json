@@ -173,7 +173,13 @@
           "samples": [
             "setze {artikel} auf die einkaufsliste",
             "füge {artikel} zur einkaufsliste hinzu",
-            "schreibe {artikel} auf die einkaufsliste"
+            "schreibe {artikel} auf die einkaufsliste",
+            "{artikel} auf die einkaufsliste",
+            "{artikel} auf die liste",
+            "setze {artikel} auf die liste",
+            "wir brauchen {artikel}",
+            "wir brauchen noch {artikel}",
+            "kaufe {artikel}"
           ],
           "slots": [
             {
