@@ -1273,7 +1273,6 @@ const SWITCHES = {
     ['alexaPantryChange', 'Vorrat ändern', 'Hinzufügen (auch mit Menge), entfernen, aufgebraucht, weggeworfen', 'alexaOn'],
     ['alexaExpiry', 'Ablauf-Ansage', '„Was läuft bald ab?“ (auf Zuruf, nicht von allein)', 'alexaOn'],
     ['alexaShopping', 'Einkaufsliste per Sprache', 'Hinzufügen, streichen, vorlesen; fehlende Zutaten für heute übernehmen', 'alexaOn'],
-    ['alexaShopSync', 'Mit der Alexa-Liste abgleichen', 'Neue Einträge in beide Richtungen, nichts wird gelöscht. Braucht Listen-Berechtigung.', 'alexaOn'],
     ['alexaCooked', 'Mahlzeit melden', '„Fertig gekocht“, „Wir haben Pizza gegessen“, „Heute wird nicht gekocht“; die App fragt beim nächsten Öffnen nach dem Abbuchen', 'alexaOn'],
     ['alexaTimer', 'Timer', 'Auch aus dem Rezept („Soll ich einen Timer stellen?“). Braucht Timer-Berechtigung.', 'alexaOn'],
     ['alexaReminder', 'Abendessen-Erinnerung per Alexa', 'Auf Zuruf: „Erinnere mich ans Abendessen“. Braucht Erinnerungs-Berechtigung.', 'alexaOn'],
@@ -1442,7 +1441,7 @@ function renderSummaries(s) {
     tips: s.tips ? 'An' : 'Aus',
     ai: s.aiOn !== false ? 'An' : 'Aus',
     meals: getMeals(s).map(m => `${m.from}${m.main ? ' 🍴' : ''}`).join(' · '),
-    alexa: s.alexaOn ? `An, ${['alexaToday', 'alexaPlanSet', 'alexaSteps', 'alexaPantryAsk', 'alexaPantryChange', 'alexaExpiry', 'alexaShopping', 'alexaShopSync', 'alexaCooked', 'alexaTimer', 'alexaReminder'].filter(k => s[k] !== false).length} von 11 Funktionen` : 'Aus',
+    alexa: s.alexaOn ? `An, ${['alexaToday', 'alexaPlanSet', 'alexaSteps', 'alexaPantryAsk', 'alexaPantryChange', 'alexaExpiry', 'alexaShopping', 'alexaCooked', 'alexaTimer', 'alexaReminder'].filter(k => s[k] !== false).length} von 10 Funktionen` : 'Aus',
     show: { minimal: 'Minimal: nur das Nötigste', normal: 'Normal', alles: 'Alles anzeigen', eigene: 'Eigene Auswahl' }[showPreset(s)],
     drinks: { off: 'Aus', a: 'A: Vorrat + Bilanz', b: 'B: + kcal', c: 'C: + Trinkzähler' }[s.drinks] ?? 'A: Vorrat + Bilanz',
     plan: join([s.planHealthRules ? 'Wochenregeln an' : 'Wochenregeln aus', (s.planExclude ?? []).length ? `${s.planExclude.length} ausgeschlossen` : null]),
@@ -1664,7 +1663,7 @@ function showDebug() {
   const el = $('#app-version'); if (!el) return;
   const g = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return localStorage.getItem(k); } };
   const d = g('speisekammer.dbg'), d2 = g('speisekammer.dbg2'), d3 = g('speisekammer.dbg3'), t = s => s ? String(s).slice(11, 19) : '–';
-  el.textContent = `Version v77 · Start ${t(d?.at)}: ${d?.diff?.length ? 'Server überschrieb ' + d.diff.join('; ') : 'nichts überschrieben'} · zuletzt gesendet ${t(d2?.at)} (${d2?.key?.replace('speisekammer.', '') ?? '–'}) · beim Server angekommen ${t(d3)}`;
+  el.textContent = `Version v78 · Start ${t(d?.at)}: ${d?.diff?.length ? 'Server überschrieb ' + d.diff.join('; ') : 'nichts überschrieben'} · zuletzt gesendet ${t(d2?.at)} (${d2?.key?.replace('speisekammer.', '') ?? '–'}) · beim Server angekommen ${t(d3)}`;
 }
 document.addEventListener('shared:saved', showDebug); document.addEventListener('shared:error', e => { const el = $('#app-version'); if (el) el.textContent = 'Speicherfehler: ' + e.detail.message; });
 setTimeout(showDebug, 3000);

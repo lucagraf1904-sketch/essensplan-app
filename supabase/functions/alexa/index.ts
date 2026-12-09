@@ -133,7 +133,7 @@ Deno.serve(async req => {
       case 'VorratVerbrauchtIntent': return on('alexaPantryChange') ? await pantryUse(hh, slot(intent, 'artikel'), slot(intent, 'menge')) : off();
       case 'EinkaufHinzuIntent': return on('alexaShopping') ? await shopAdd(hh, slot(intent, 'artikel')) : off();
       case 'EinkaufLesenIntent': return on('alexaShopping') ? await shopRead(hh) : off();
-      case 'EinkaufAbgleichIntent': return on('alexaShopSync') ? await shopSync(hh, ctx) : off();
+      case 'EinkaufAbgleichIntent': return reply('Die Alexa-Einkaufsliste kann ich nicht übertragen, weil Amazon diese Schnittstelle für Skills abgeschaltet hat. Sage stattdessen: Milch auf die Einkaufsliste. Das landet direkt in der Speisekammer.');
       case 'GekochtIntent': return on('alexaCooked') ? await cooked(hh) : off();
       case 'TimerIntent': return on('alexaTimer') ? await timerFromSlot(ctx, slot(intent, 'dauer'), sess) : off();
       case 'ErinnerungIntent': return on('alexaReminder') ? await dinnerReminder(hh, st, ctx) : off();
@@ -166,7 +166,6 @@ function help(st: Json) {
   if (on('alexaPantryAsk')) list.push('haben wir Milch');
   if (on('alexaPantryChange')) list.push('füge Butter zum Vorrat hinzu');
   if (on('alexaShopping')) list.push('setze Eier auf die Einkaufsliste');
-  if (on('alexaShopSync')) list.push('gleiche die Einkaufsliste ab');
   if (on('alexaPlanSet')) list.push('heute gibt es Spaghetti', 'tausche das Abendessen');
   if (on('alexaCooked')) list.push('ich habe fertig gekocht', 'wir haben Pizza gegessen');
   if (on('alexaTimer')) list.push('stelle einen Timer auf zehn Minuten');
