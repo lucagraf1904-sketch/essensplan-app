@@ -20,20 +20,40 @@
 </head>
 <body>
   <header class="topbar">
+    <button type="button" id="nav-back" class="nav-back hidden" aria-label="Zurück"><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2L2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Mehr</span></button>
     <span class="bar-title" id="bar-title" aria-hidden="true">Vorrat</span>
     <span class="head-btns"><button id="sync-state" class="ghost sync-state" title="Alles jetzt speichern und abgleichen"></button><button id="btn-ai" class="ghost" title="Küchen-Assistent (KI)" aria-label="Küchen-Assistent (KI)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5l1.6 4.4a2 2 0 0 0 1.2 1.2L17.2 10.7l-4.4 1.6a2 2 0 0 0-1.2 1.2L10 17.9l-1.6-4.4a2 2 0 0 0-1.2-1.2L2.8 10.7l4.4-1.6a2 2 0 0 0 1.2-1.2z"/><path d="M18.5 14.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></svg></button><button id="btn-notify" class="ghost" title="Ablaufwarnungen aktivieren" aria-label="Ablaufwarnungen aktivieren"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg></button></span>
   </header>
-  <h1 class="large-title" id="large-title">Vorrat</h1>
+  <div class="large-head">
+    <p class="large-pre" id="large-pre"></p>
+    <h1 class="large-title" id="large-title">Heute</h1>
+    <p class="large-sub" id="large-sub"></p>
+  </div>
 
   <main>
+    <!-- Tab: Heute (v79) -->
+    <section id="tab-today" class="tab active"></section>
+
+    <!-- Tab: Mehr (v79) -->
+    <section id="tab-more" class="tab"></section>
+
+    <!-- Unterseite: Kalender und Dienstplan (v79, aus „Mehr“) -->
+    <section id="tab-cal" class="tab"><div id="cal-body"></div></section>
+
+    <!-- Unterseite: Rezept importieren (v79, aus „Mehr“) -->
+    <section id="tab-import" class="tab"></section>
+
     <!-- Tab: Vorrat -->
-    <section id="tab-pantry" class="tab active">
+    <section id="tab-pantry" class="tab">
       <div id="warn-box"></div>
       <div id="drink-counter"></div>
       <div id="pantry-rings"></div>
-      <div class="toolbar">
+      <div class="toolbar pantry-search">
         <input id="search" type="search" placeholder="Suchen" autocomplete="off" enterkeyhint="search">
-        <select id="filter-loc">
+      </div>
+      <div id="pantry-seg" class="seg" role="group" aria-label="Filter"><button type="button" data-pseg="all" class="active">Alle</button><button type="button" data-pseg="soon">Bald ablaufend</button></div>
+      <div class="hidden">
+        <select id="filter-loc" aria-hidden="true" tabindex="-1">
           <option value="">Alle Orte</option>
           <option>Kühlschrank</option>
           <option>Gefrierschrank</option>
@@ -74,13 +94,14 @@
         <input id="shop-new" placeholder="Was brauchen wir?" enterkeyhint="done">
         <button id="shop-add" class="primary">＋</button>
       </div>
-      <div id="shop-suggest"></div>
-      <div id="shop-deals"></div>
-      <div id="shop-hints"></div>
       <div id="shop-sort"></div>
+      <div id="shop-banner"></div>
       <ul id="shop-list" class="list"></ul>
       <p id="shop-empty" class="muted">Die Liste ist leer.</p>
       <button id="shop-clear" class="hidden">Erledigte entfernen</button>
+      <div id="shop-suggest"></div>
+      <div id="shop-deals"></div>
+      <div id="shop-hints"></div>
       <div id="shop-check"></div>
       <h2>🏷️ Angebote</h2>
       <div id="offer-auto"></div>
@@ -95,7 +116,7 @@
     <section id="tab-kitchen" class="tab">
       <h2 class="dup-title">Einstellungen</h2>
       <p class="muted tiny">Bereich antippen zum Öffnen.</p>
-      <p class="tiny muted" id="app-version">Version v78</p>
+      <p class="tiny muted" id="app-version">Version v79</p>
       <button type="button" class="primary" data-save-all>💾 Jetzt speichern und mit dem Server abgleichen</button>
       <button type="button" class="chip" id="onb-restart">🧭 Einrichtung wiederholen (Kennenlernen und Bestandsaufnahme)</button>
       <details class="set-group" data-group="show">
@@ -189,7 +210,7 @@
     <section id="tab-log" class="tab">
       <div id="weight-box" class="hidden"></div>
       <div id="health-box" class="hidden"></div>
-      <div class="toolbar"><h2 style="flex:1">Monatsbilanz</h2><input id="month-pick" type="month" style="width:auto"></div>
+      <div class="toolbar month-row"><span class="muted">Monat</span><input id="month-pick" type="month" style="width:auto" aria-label="Monat wählen"></div>
       <div id="month-stats"></div>
       <h2>Verlauf im Monat</h2>
       <ul id="log-list" class="list small"></ul>
@@ -207,15 +228,14 @@
     </section>
   </main>
 
-  <button id="fab" class="fab" aria-label="Artikel hinzufügen">＋</button>
+  <button id="fab" class="fab hidden" aria-label="Artikel hinzufügen">＋</button>
 
   <nav>
-    <button data-tab="pantry" class="active"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="18" height="20" rx="2.5"/><path d="M5 11h18M5 17.5h18M10 7.5h2M10 14h2M10 20.5h2"/></svg><span>Vorrat</span></button>
-    <button data-tab="scan"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h14v21l-2.3-1.6-2.4 1.6-2.3-1.6-2.3 1.6-2.4-1.6L7 24.5z"/><path d="M10.5 9h7M10.5 13h7M10.5 17h4"/></svg><span>Bon</span></button>
-    <button data-tab="plan"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5.5" width="20" height="18.5" rx="3"/><path d="M4 11h20M9.5 3.5v4M18.5 3.5v4"/><circle cx="10" cy="16" r=".6" fill="currentColor"/><circle cx="14" cy="16" r=".6" fill="currentColor"/><circle cx="18" cy="16" r=".6" fill="currentColor"/><circle cx="10" cy="20" r=".6" fill="currentColor"/><circle cx="14" cy="20" r=".6" fill="currentColor"/></svg><span>Plan</span></button>
-    <button data-tab="shop"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h3.2l2.6 13.2a1.6 1.6 0 0 0 1.6 1.3h9.8a1.6 1.6 0 0 0 1.6-1.2L24 9H7.3"/><circle cx="11" cy="23" r="1.6"/><circle cx="20" cy="23" r="1.6"/></svg><span>Einkauf</span></button>
-    <button data-tab="log"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 24h20"/><rect x="6" y="14" width="3.6" height="7" rx="1"/><rect x="12.2" y="9" width="3.6" height="12" rx="1"/><rect x="18.4" y="4.5" width="3.6" height="16.5" rx="1"/></svg><span>Verlauf</span></button>
-    <button data-tab="kitchen"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="14" cy="14" r="3.4"/><path d="M14 3.5v3M14 21.5v3M24.5 14h-3M6.5 14h-3M21.4 6.6l-2.1 2.1M8.7 19.3l-2.1 2.1M21.4 21.4l-2.1-2.1M8.7 8.7L6.6 6.6"/><circle cx="14" cy="14" r="7.4"/></svg><span>Einstellungen</span></button>
+    <button data-tab="today" class="active"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="14" cy="14" r="4.6"/><path d="M14 3v3M14 22v3M25 14h-3M6 14H3M21.8 6.2l-2.1 2.1M8.3 19.7l-2.1 2.1M21.8 21.8l-2.1-2.1M8.3 8.3L6.2 6.2"/></svg><span>Heute</span></button>
+    <button data-tab="pantry"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="3.5" width="14" height="21" rx="2.5"/><path d="M7 11h14M10.5 6.5v2M10.5 14v4"/></svg><span>Vorrat</span></button>
+    <button data-tab="plan"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5.5" width="20" height="18.5" rx="3"/><path d="M4 11h20M9.5 3.5v4M18.5 3.5v4"/><circle cx="10" cy="16.5" r=".9" fill="currentColor"/><circle cx="14" cy="16.5" r=".9" fill="currentColor"/><circle cx="18" cy="16.5" r=".9" fill="currentColor"/></svg><span>Plan</span></button>
+    <button data-tab="shop"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h3.2l2.6 13.2a1.6 1.6 0 0 0 1.6 1.3h9.8a1.6 1.6 0 0 0 1.6-1.2L24 9H7.3"/><circle cx="11" cy="23" r="1.6"/><circle cx="20" cy="23" r="1.6"/></svg><span>Einkauf</span><i class="nav-badge hidden" id="shop-badge"></i></button>
+    <button data-tab="more"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="14" cy="14" r="10.5"/><circle cx="9.3" cy="14" r="1.1" fill="currentColor" stroke="none"/><circle cx="14" cy="14" r="1.1" fill="currentColor" stroke="none"/><circle cx="18.7" cy="14" r="1.1" fill="currentColor" stroke="none"/></svg><span>Mehr</span></button>
   </nav>
 
   <!-- Anmeldung / Haushalt -->

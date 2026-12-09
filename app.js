@@ -1,11 +1,12 @@
 import { localStore } from './store.js';
 import { SUPABASE_URL, VAPID_PUBLIC_KEY } from './config.js';
-import { CATEGORIES, isFoodCat, OTHER_CATS, guessCategory, defaultExpiry, freezeExpiry, isoLocal, PACKS, PACK_SOURCE, packExpiry, OPENED_DAYS } from './categories.js';
+import { CATEGORIES, isFoodCat, OTHER_CATS, guessCategory, defaultExpiry, freezeExpiry, isoLocal, PACKS, PACK_SOURCE, packExpiry, OPENED_DAYS, iconFor } from './categories.js';
 import { parseReceipt, ocrImage } from './receipt.js';
 import { getSettings, setSetting, tipsOn, showPreset, applyShowPreset, hasOwnShow, showToHousehold, showReset } from './settings.js';
 import { initShared, HOUSEHOLD_KEYS, MEMBER_KEYS, MERGE_KEYS, mergePlan, canon, BASEK, DIRTY } from './shared.js';
 import { renderWeight, setWeight, weekStart } from './weight.js';
-import { initPlan } from './plan.js';
+import { initPlan, todayInfo, weekStats, openDayDish, plannedUses, saveImported, editImported, pantryHas } from './plan.js';
+import { recipeFromParts, parseRecipeText } from './recipes.js';
 import { ringsHtml } from './rings.js';
 import { CARDS, GROUPS, SOURCES as MED_SOURCES, PURPOSE, NOTICE, EMERGENCY, EXCLUDE_NOTE, loadMeds, saveMeds } from './meds.js';
 import { shiftOf, shiftDay, SHIFTS } from './shifts.js';
@@ -33,7 +34,16 @@ function daysLeft(expiry) {
   return Math.round((new Date(expiry + 'T00:00:00') - today) / 86400000);
 }
 const fmtDate = iso => iso ? new Date(iso + 'T00:00:00').toLocaleDateString('de-DE') : '';
+// v79: Chips wie im Entwurf: Heute, Morgen, 2 Tage, 2 Wochen, Lange haltbar
 function expiryBadge(d, frozen = false) {
+  if (d == null) return '<span class="badge">ohne Datum</span>';
+  if (d < 0) return `<span class="badge expired">seit ${-d} ${d === -1 ? 'Tag' : 'Tagen'}</span>`;
+  if (d === 0) return '<span class="badge expired">Heute</span>';
+  const cls = frozen && d > WARN_DAYS ? 'frozen' : d <= WARN_DAYS ? 'soon' : d >= 60 ? '' : 'fresh';
+  const txt = d === 1 ? 'Morgen' : d < 14 ? `${d} Tage` : d < 60 ? `${Math.round(d / 7)} Wochen` : frozen ? 'Gefroren' : 'Lange haltbar';
+  return `<span class="badge ${cls}">${txt}</span>`;
+}
+function expiryBadgeOld(d, frozen = false) {
   if (frozen && d != null && d > WARN_DAYS) return `<span class="badge frozen">❄️ noch ${d > 60 ? Math.round(d / 30) + ' Mon' : d + ' T'}</span>`;
   if (d == null) return '<span class="badge">ohne Datum</span>';
   if (d < 0) return `<span class="badge expired">seit ${-d} T abgelaufen</span>`;
@@ -56,20 +66,49 @@ HTMLDialogElement.prototype.showModal = function () {
   if (a && this.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) { a.blur(); (this.querySelector('h2') ?? this).focus?.({ preventScroll: true }); }
 };
 
-// ---------- Tabs ----------
-const TAB_TITLES = { pantry: 'Vorrat', scan: 'Kassenbon', plan: 'Essensplan', shop: 'Einkaufsliste', log: 'Verlauf', kitchen: 'Einstellungen' };
-document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => {
-  const again = b.classList.contains('active');
-  document.querySelectorAll('nav button').forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-selected', x === b); });
-  $('#large-title').textContent = $('#bar-title').textContent = TAB_TITLES[b.dataset.tab] ?? '';
-  swClose?.();
+// ---------- Tabs (v79: Heute, Vorrat, Plan, Einkauf, Mehr; Bon, Bilanz, Einstellungen, Kalender, Import als Unterseiten von „Mehr“) ----------
+const TAB_TITLES = { today: 'Heute', pantry: 'Vorrat', scan: 'Kassenbon', plan: 'Wochenplan', shop: 'Einkauf', more: 'Mehr', log: 'Monatsbilanz', kitchen: 'Einstellungen', cal: 'Kalender', import: 'Rezept importieren' };
+const SUB_OF = { scan: 'more', log: 'more', kitchen: 'more', cal: 'more', import: 'more' };
+let curTab = 'today';
+// Kopf: kleine Zeile über dem großen Titel (pre), großer Titel, graue Zeile darunter (sub)
+function setHead(tab, { pre = '', title, sub = '' } = {}) {
+  if (tab !== curTab) return;
+  $('#large-pre').textContent = pre; $('#large-sub').textContent = sub;
+  $('#large-title').textContent = $('#bar-title').textContent = title ?? TAB_TITLES[tab] ?? '';
+}
+function showTab(name, { again = false } = {}) {
+  const navName = SUB_OF[name] ?? name;
+  curTab = name;
+  document.querySelectorAll('nav button').forEach(x => { x.classList.toggle('active', x.dataset.tab === navName); x.setAttribute('aria-selected', x.dataset.tab === navName); });
+  setHead(name, {});
+  const back = $('#nav-back'); back.classList.toggle('hidden', !SUB_OF[name]);
+  swClose?.(); shopSwClose?.();
   // Wie bei iOS: neuer Tab beginnt oben; nochmal auf den aktiven Tab tippen scrollt sanft nach oben
   window.scrollTo({ top: 0, behavior: again ? 'smooth' : 'auto' });
-  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab));
-  $('#fab').classList.toggle('hidden', b.dataset.tab !== 'pantry');
-  if (b.dataset.tab === 'log') renderLog();
-  if (b.dataset.tab === 'shop') { renderShop(); }
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + name));
+  $('#fab').classList.toggle('hidden', name !== 'pantry');
+  if (name === 'today') renderToday();
+  if (name === 'pantry') renderPantry(true);
+  if (name === 'more') renderMore();
+  if (name === 'log') renderLog();
+  if (name === 'shop') renderShop();
+  if (name === 'import') renderImport();
+  if (name === 'scan') setHead('scan', { pre: 'Mehr' });
+  if (name === 'kitchen') setHead('kitchen', { pre: 'Mehr' });
+  document.dispatchEvent(new CustomEvent('tab:shown', { detail: { tab: name } }));
+}
+window.__showTab = showTab;
+document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => {
+  const again = b.classList.contains('active') && !SUB_OF[curTab];
+  showTab(b.dataset.tab, { again });
 }));
+$('#nav-back').addEventListener('click', () => showTab(SUB_OF[curTab] ?? 'more'));
+// Wisch vom linken Rand nach rechts auf einer Unterseite = zurück (wie iOS)
+{
+  let sx = null, sy = 0;
+  addEventListener('touchstart', e => { const t = e.touches[0]; sx = SUB_OF[curTab] && t.clientX < 24 && !document.querySelector('dialog[open]') ? t.clientX : null; sy = t.clientY; }, { passive: true });
+  addEventListener('touchend', e => { if (sx == null) return; const t = e.changedTouches[0]; if (t.clientX - sx > 80 && Math.abs(t.clientY - sy) < 60) $('#nav-back').click(); sx = null; }, { passive: true });
+}
 
 // ---------- Navigationsleiste: kleiner Titel + Unschärfe, sobald der große Titel weggescrollt ist ----------
 {
@@ -99,116 +138,146 @@ applyTheme();
 // ---------- Vorrat ----------
 let pantryCache = null;
 const norm = t => String(t ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss');
+let pantrySeg = 'all', pantryStats = null;
+const LOCS = ['Kühlschrank', 'Gefrierschrank', 'Vorratsschrank'];
 async function renderPantry(useCache) {
   const items = useCache === true && pantryCache ? pantryCache : (pantryCache = await store.listItems());
   const words = norm($('#search').value).split(/\s+/).filter(Boolean);
   const loc = $('#filter-loc').value;
   // Gefrierschrank-Inventar: älteste Einfrierung zuerst, mit Datum und Dauer
   const fz = loc === 'Gefrierschrank', frozeOn = i => i.frozenAt || (i.location === 'Gefrierschrank' ? (i.addedAt ?? '').slice(0, 10) : null);
+  const soonOnly = pantrySeg === 'soon' && !fz;
   const shown = items
     .filter(i => { const hay = norm([i.name, i.category, i.location, i.size].join(' ')); return words.every(w => hay.includes(w)); })
     .filter(i => !loc || i.location === loc)
+    .filter(i => !soonOnly || (isFoodCat(i.category) && daysLeft(i.expiry) != null && daysLeft(i.expiry) <= WARN_DAYS))
     .sort(fz ? (a, b) => (frozeOn(a) || '9').localeCompare(frozeOn(b) || '9')
              : (a, b) => (daysLeft(a.expiry) ?? 1e9) - (daysLeft(b.expiry) ?? 1e9));
   const inFreezer = items.filter(i => i.location === 'Gefrierschrank');
   const weeksAgo = d => { const w = Math.floor((Date.now() - new Date(d + 'T12:00')) / 6048e5); return w < 1 ? 'diese Woche' : w === 1 ? 'vor 1 Woche' : w < 9 ? `vor ${w} Wochen` : `vor ${Math.round(w / 4.3)} Monaten`; };
+  $('#pantry-seg').classList.toggle('hidden', fz);
+  $('#pantry-seg').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.pseg === pantrySeg));
   $('#freezer-head').innerHTML = fz
-    ? `<div class="freezer-sum">❄️ <b>${inFreezer.length} ${inFreezer.length === 1 ? 'Artikel' : 'Artikel'}</b> im Gefrierschrank${inFreezer.length ? ` · älteste zuerst` : ''}</div>`
-    : inFreezer.length ? `<button class="chip" id="freezer-open">❄️ Gefrierschrank (${inFreezer.length})</button>` : '';
+    ? `<div class="freezer-sum"><button type="button" class="chip" id="freezer-close">‹ Alle Orte</button> ❄️ <b>${inFreezer.length} Artikel</b> im Gefrierschrank${inFreezer.length ? ' · älteste zuerst' : ''}</div>` : '';
 
   const sh = getSettings();
+  // Gruppiert nach Ort (wie im Entwurf), solange nicht gesucht oder gefiltert wird
+  const grouped = !fz && !soonOnly && !words.length;
   const metaFor = i => [
-    sh.showQty && (partsLabel(i) ? esc(partsLabel(i)) : `${esc(+(+i.qty).toFixed(2))} ${esc(i.unit === 'Portion' && i.qty != 1 ? 'Portionen' : i.unit)}${i.size ? ' à ' + esc(i.size) : ''}`),
-    sh.showCategory && esc(i.category), sh.showLocation && esc(i.location),
+    sh.showQty && (partsLabel(i) ? esc(partsLabel(i)) : `${esc(+(+i.qty).toFixed(2))} ${esc(i.unit === 'Portion' && i.qty != 1 ? 'Portionen' : i.unit)}${i.size ? ' · ' + esc(i.size) : ''}`),
+    sh.showCategory && esc(i.category), sh.showLocation && !grouped && esc(i.location),
+    i.frozenAt && !sh.showFrozenDetail && 'gefroren',
     sh.showPack && drinksOn() && i.pack && PACKS[i.pack] && esc(PACKS[i.pack].label),
     sh.showPrice && i.price != null && eur(i.price),
     sh.showExpiryDate && i.expiry && !i.frozenAt && `bis ${fmtDate(i.expiry)}`,
   ].filter(Boolean).join(' · ');
   const swipe = sh.swipePantry !== false;
-  $('#pantry-list').innerHTML = shown.map(i => `
+  const row = i => `
     <li data-id="${i.id}" ${swipe ? 'class="swipe"' : ''}>
-      ${swipe ? `<div class="sw-actions sw-start"><button type="button" class="sw-act sw-shop" data-sw="shop">🛒<span>Einkaufsliste</span></button><button type="button" class="sw-act sw-edit" data-sw="edit">✏️<span>Bearbeiten</span></button></div>
-      <div class="sw-actions sw-end"><button type="button" class="sw-act sw-eaten" data-sw="eaten">✓<span>Aufgebraucht</span></button><button type="button" class="sw-act sw-wasted" data-sw="wasted">🗑️<span>Entsorgt</span></button></div>` : ''}
-      <div class="${swipe ? 'sw-body' : 'li-body'}"><div class="main">
-        <div class="name">${esc(i.name)}${i.frozenAt && !sh.showFrozenDetail ? ' ❄️' : ''}</div>
+      ${swipe ? `<div class="sw-actions sw-start"><button type="button" class="sw-act sw-shop" data-sw="shop">${SW_ICON.shop}<span>Einkaufsliste</span></button><button type="button" class="sw-act sw-edit" data-sw="edit">${SW_ICON.edit}<span>Bearbeiten</span></button></div>
+      <div class="sw-actions sw-end"><button type="button" class="sw-act sw-eaten" data-sw="eaten">${SW_ICON.check}<span>Aufgebraucht</span></button><button type="button" class="sw-act sw-wasted" data-sw="wasted">${SW_ICON.trash}<span>Entsorgt</span></button></div>` : ''}
+      <div class="${swipe ? 'sw-body' : 'li-body'}"><span class="it-ico" aria-hidden="true">${iconFor(i.name, i.category)}</span><div class="main">
+        <div class="name">${esc(i.name)}</div>
         ${metaFor(i) ? `<div class="meta">${metaFor(i)}</div>` : ''}
         ${sh.showOpened && drinksOn() && i.openedAt ? `<div class="meta">🥤 Geöffnet am ${fmtDate(i.openedAt)} · gekühlt ca. ${OPENED_DAYS} Tage (Richtwert)</div>` : ''}
         ${fz && frozeOn(i) ? `<div class="meta frozen-meta">❄️ eingefroren ${fmtDate(frozeOn(i))} (${weeksAgo(frozeOn(i))})${i.expiry ? ` · bis ${fmtDate(i.expiry)}` : ''}</div>` : ''}
-        ${!fz && i.frozenAt && sh.showFrozenDetail ? `<div class="meta">MHD (Kühlschrank): ${i.origExpiry ? fmtDate(i.origExpiry) : 'unbekannt'}</div>
-        <div class="meta frozen-meta"><b>❄️ Tiefkühl bis ${fmtDate(i.expiry)}</b> · eingefroren ${fmtDate(i.frozenAt)}</div>` : ''}
+        ${!fz && i.frozenAt && sh.showFrozenDetail ? `<div class="meta frozen-meta">❄️ Tiefkühl bis ${fmtDate(i.expiry)} · eingefroren ${fmtDate(i.frozenAt)}</div>` : ''}
       </div>
       ${sh.showExpiryBadge ? expiryBadge(daysLeft(i.expiry), !!i.frozenAt) : ''}
       </div>
-    </li>`).join('');
+    </li>`;
+  if (grouped) {
+    const groups = LOCS.map(l => [l, shown.filter(i => i.location === l)]).concat([['Sonstige', shown.filter(i => !LOCS.includes(i.location))]]).filter(([, l]) => l.length);
+    $('#pantry-list').innerHTML = groups.map(([l, list]) => `<li class="aisle-head"><span>${esc(l)}</span>${l === 'Gefrierschrank'
+      ? `<button type="button" class="head-link" id="freezer-open">Inventar ›</button>` : ''}<span class="head-n">${list.length}</span></li>${list.map(row).join('')}`).join('');
+  } else $('#pantry-list').innerHTML = shown.map(row).join('');
   $('#pantry-empty').classList.toggle('hidden', items.length > 0);
-  if (!shown.length && items.length) $('#pantry-list').innerHTML = `<li class="muted">Nichts gefunden für „${esc($('#search').value)}“${loc ? ' in ' + esc(loc) : ''}.</li>`;
+  if (!shown.length && items.length) $('#pantry-list').innerHTML = `<li class="muted">${soonOnly && !words.length ? 'Nichts läuft in den nächsten Tagen ab.' : `Nichts gefunden für „${esc($('#search').value)}“${loc ? ' in ' + esc(loc) : ''}.`}</li>`;
 
   const soon = items.filter(i => isFoodCat(i.category)).filter(i => { const d = daysLeft(i.expiry); return d != null && d <= WARN_DAYS; });
   const soonW = soon.filter(i => !leftovers([i]).length);
-  $('#warn-box').innerHTML = soonW.length && sh.showWarnBox
-    ? `<div class="warn">⚠️ ${soonW.length} Artikel ${soonW.length === 1 ? 'läuft' : 'laufen'} bald ab: ${soonW.slice(0, 5).map(i => esc(i.name)).join(', ')}${soonW.length > 5 ? ' …' : ''}</div>`
+  $('#warn-box').innerHTML = soonW.length && sh.showWarnBox && pantrySeg !== 'soon'
+    ? `<div class="warn" id="warn-soon">⚠️ ${soonW.length} Artikel ${soonW.length === 1 ? 'läuft' : 'laufen'} bald ab: ${soonW.slice(0, 5).map(i => esc(i.name)).join(', ')}${soonW.length > 5 ? ' …' : ''}</div>`
     : '';
-  // Fortschrittsringe: Ablauf-Status aller Lebensmittel mit Datum (Gefrorenes zählt als frisch)
+  // Kennzahlen für die Ringe auf „Heute“ (v79; vorher im Vorrat): Gefrorenes zählt als frisch
   const dated = items.filter(i => isFoodCat(i.category) && daysLeft(i.expiry) != null);
-  const st = { fresh: 0, soon: 0, gone: 0 };
+  const st = { fresh: 0, soon: 0, gone: 0, dated: dated.length, soonItems: soon };
   for (const i of dated) { const d = daysLeft(i.expiry); if (d < 0) st.gone++; else if (d <= WARN_DAYS) st.soon++; else st.fresh++; }
-  $('#pantry-rings').innerHTML = sh.showExpiryBadge && dated.length >= 3 ? ringsHtml([
-    { value: st.fresh, max: dated.length, color: 'var(--green)', label: 'Frisch', sub: `von ${dated.length}` },
-    { value: st.soon, max: dated.length, color: 'var(--orange)', label: 'Bald fällig', sub: `bis ${WARN_DAYS} ${WARN_DAYS === 1 ? 'Tag' : 'Tage'}` },
-    { value: st.gone, max: dated.length, color: 'var(--red)', label: 'Abgelaufen', sub: st.gone ? 'prüfen' : 'nichts' },
-  ]) : '';
+  pantryStats = st;
+  $('#pantry-rings').innerHTML = '';
   checkMinStock(items);
   renderLeftovers(items);
   budgetWarn();
   renderDrinkCounter();
+  if (curTab === 'today') renderToday();
   return soon;
 }
+const SW_ICON = {
+  check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 6.5h15M9.5 6.5V4.5h5v2M6.5 6.5l1 13h9l1-13M10 10.5v6M14 10.5v6"/></svg>',
+  shop: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4h2.8l2.2 11h10l2-7.5H6.2"/><circle cx="9" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4.5L15.5 5a2 2 0 0 1 3 3L8 18.5z"/></svg>',
+  swap: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h15l-3.5-3.5M20 16H5l3.5 3.5"/></svg>',
+  tag: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3.5 12.5V4h8.5l8.5 8.5-8.5 8.5z"/><circle cx="8" cy="8.5" r="1.3"/></svg>',
+  aisle: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 5h14M5 12h14M5 19h14"/></svg>',
+};
+window.__swIcon = SW_ICON;
+$('#pantry-seg').addEventListener('click', e => { const b = e.target.closest('[data-pseg]'); if (!b) return; pantrySeg = b.dataset.pseg; $('#filter-loc').value = ''; renderPantry(true); });
+document.addEventListener('click', e => { if (e.target.closest('#warn-soon')) { pantrySeg = 'soon'; renderPantry(true); } });
 $('#search').addEventListener('input', () => renderPantry(true));
-document.addEventListener('click', e => { if (e.target.id === 'freezer-open') { $('#filter-loc').value = 'Gefrierschrank'; renderPantry(); } });
+document.addEventListener('click', e => { if (e.target.id === 'freezer-open') { $('#filter-loc').value = 'Gefrierschrank'; renderPantry(); } if (e.target.id === 'freezer-close') { $('#filter-loc').value = ''; renderPantry(); } });
 $('#filter-loc').addEventListener('change', renderPantry);
 
-// ---------- Wischen im Vorrat (Luca 1.12.) ----------
+// ---------- Wischen in Listen (Vorrat v72, Einkauf und Plan v79) ----------
 // Pointer Events + CSS touch-action: pan-y: senkrecht scrollt der Browser, waagerecht gehört der Geste. Erst ab 12 px und
-// klar waagerecht (1,5-fach) startet sie; Knöpfe rasten ein (ab 60 px), nichts löst beim bloßen Wischen aus.
-const SWW = 76; // Breite eines Knopfs
-let swOpen = null, swLast = 0, swG = null;
-function swClose(except) {
-  if (!swOpen || swOpen === except) return;
-  const b = swOpen.querySelector('.sw-body'); if (b) { b.style.transition = ''; b.style.transform = ''; }
-  swOpen.classList.remove('sw-l', 'sw-r'); swOpen = null;
+// klar waagerecht (1,5-fach) startet sie; Knöpfe rasten ein (ab 80 % eines Knopfs), nichts löst beim bloßen Wischen aus.
+const SWW = 84; // Breite eines Knopfs
+function makeSwipe(list, enabled = () => true) {
+  const S = { open: null, last: 0, g: null };
+  const width = (li, side) => li.querySelectorAll(`.sw-${side} .sw-act`).length * SWW;
+  S.close = except => {
+    if (!S.open || S.open === except) return;
+    const b = S.open.querySelector('.sw-body'); if (b) { b.style.transition = ''; b.style.transform = ''; }
+    S.open.classList.remove('sw-l', 'sw-r'); S.open = null;
+  };
+  list.addEventListener('pointerdown', e => {
+    if (!enabled()) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const li = e.target.closest('li.swipe'); if (!li || e.target.closest('.sw-act')) return;
+    S.close(li);
+    const L = width(li, 'end'), R = width(li, 'start');
+    S.g = { li, id: e.pointerId, x: e.clientX, y: e.clientY, mode: null, w: 0, L, R,
+      base: li.classList.contains('sw-l') ? -L : li.classList.contains('sw-r') ? R : 0 };
+  });
+  list.addEventListener('pointermove', e => {
+    const g = S.g; if (!g || e.pointerId !== g.id) return;
+    const dx = e.clientX - g.x, dy = e.clientY - g.y;
+    if (!g.mode) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { S.g = null; return; }
+      if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      g.mode = 'x'; g.li.classList.add('sw-drag'); g.body = g.li.querySelector('.sw-body'); g.body.style.transition = 'none';
+      try { g.body.setPointerCapture(e.pointerId); } catch { /* egal */ }
+    }
+    g.w = Math.max(-g.L, Math.min(g.R, g.base + dx));
+    g.body.style.transform = `translateX(${g.w}px)`;
+  });
+  const end = e => {
+    const g = S.g; if (!g || e.pointerId !== g.id) return; S.g = null;
+    if (g.mode !== 'x') return;
+    S.last = Date.now(); setTimeout(() => g.li.classList.remove('sw-drag'), 350);
+    g.body.style.transition = '';
+    g.li.classList.remove('sw-l', 'sw-r'); S.open = null;
+    if (e.type !== 'pointercancel' && g.L && g.w < -SWW * 0.8) { g.li.classList.add('sw-l'); S.open = g.li; g.body.style.transform = `translateX(${-g.L}px)`; }
+    else if (e.type !== 'pointercancel' && g.R && g.w > SWW * 0.8) { g.li.classList.add('sw-r'); S.open = g.li; g.body.style.transform = `translateX(${g.R}px)`; }
+    else g.body.style.transform = '';
+  };
+  list.addEventListener('pointerup', end); list.addEventListener('pointercancel', end);
+  // true = Klick gehört zur Geste (Ende eines Wischs oder Schließen offener Knöpfe)
+  S.eat = () => { if (Date.now() - S.last < 400) return true; if (S.open) { S.close(); return true; } return false; };
+  return S;
 }
-const pl = $('#pantry-list');
-pl.addEventListener('pointerdown', e => {
-  if (!getSettings().swipePantry && getSettings().swipePantry !== undefined) return;
-  if (e.pointerType === 'mouse' && e.button !== 0) return;
-  const li = e.target.closest('li.swipe'); if (!li || e.target.closest('.sw-act')) { return; }
-  swClose(li);
-  swG = { li, id: e.pointerId, x: e.clientX, y: e.clientY, mode: null, w: 0,
-    base: li.classList.contains('sw-l') ? -2 * SWW : li.classList.contains('sw-r') ? 2 * SWW : 0 };
-});
-pl.addEventListener('pointermove', e => {
-  const g = swG; if (!g || e.pointerId !== g.id) return;
-  const dx = e.clientX - g.x, dy = e.clientY - g.y;
-  if (!g.mode) {
-    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { swG = null; return; }
-    if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-    g.mode = 'x'; g.body = g.li.querySelector('.sw-body'); g.body.style.transition = 'none';
-    try { g.body.setPointerCapture(e.pointerId); } catch { /* egal */ }
-  }
-  g.w = Math.max(-2 * SWW, Math.min(2 * SWW, g.base + dx));
-  g.body.style.transform = `translateX(${g.w}px)`;
-});
-const swEnd = e => {
-  const g = swG; if (!g || e.pointerId !== g.id) return; swG = null;
-  if (g.mode !== 'x') return;
-  swLast = Date.now();
-  g.body.style.transition = '';
-  g.li.classList.remove('sw-l', 'sw-r'); swOpen = null;
-  if (e.type !== 'pointercancel' && g.w < -SWW * 0.8) { g.li.classList.add('sw-l'); swOpen = g.li; g.body.style.transform = `translateX(${-2 * SWW}px)`; }
-  else if (e.type !== 'pointercancel' && g.w > SWW * 0.8) { g.li.classList.add('sw-r'); swOpen = g.li; g.body.style.transform = `translateX(${2 * SWW}px)`; }
-  else g.body.style.transform = '';
-};
-pl.addEventListener('pointerup', swEnd); pl.addEventListener('pointercancel', swEnd);
+const pantrySw = makeSwipe($('#pantry-list'), () => getSettings().swipePantry !== false);
+const swClose = except => pantrySw.close(except);
 // Kurze Meldung mit „Rückgängig“
 function undoToast(msg, fn) {
   let t = document.getElementById('undo-toast');
@@ -219,24 +288,30 @@ function undoToast(msg, fn) {
 }
 async function swAct(li, kind) {
   const it = (await store.listItems()).find(i => i.id === li.dataset.id); swClose(); if (!it) return;
+  return quickAct(it, kind);
+}
+async function quickAct(it, kind) {
   if (kind === 'edit') return openItem(it);
-  if (kind === 'shop') { const ok = addShop(it.name); toast(ok ? `🛒 ${it.name} steht auf der Einkaufsliste.` : `${it.name} steht schon auf der Liste.`); return; }
+  if (kind === 'shop') { const ok = addShop(it.name); toast(ok ? `${it.name} steht auf der Einkaufsliste` : `${it.name} steht schon auf der Liste`); return; }
   const snap = JSON.parse(JSON.stringify(it)), since = new Date().toISOString();
   await store.consume(it.id, it.qty, kind);
   if (kind === 'eaten' && drinkLevel() >= 2) await logDrinkKcal(it, it.qty);
   await renderPantry();
-  undoToast(kind === 'eaten' ? `✓ ${it.name} aufgebraucht` : `🗑️ ${it.name} entsorgt (zählt als Verlust)`, async () => {
+  document.dispatchEvent(new Event('pantry:changed'));
+  undoToast(kind === 'eaten' ? `${it.name} aufgebraucht` : `${it.name} entsorgt (zählt als Verlust)`, async () => {
     await store.undoConsume(snap, since); await renderPantry(); document.dispatchEvent(new Event('pantry:changed'));
   });
 }
-// Tippen auf Artikel → Verbrauch abhaken
+// Tippen auf Artikel → Detailansicht (v79, Entwurf 05); Teilmengen, Einfrieren usw. unter „Weitere Aktionen“
 let current = null;
 $('#pantry-list').addEventListener('click', async e => {
   const li = e.target.closest('li[data-id]'); if (!li) return;
   if (e.target.closest('.sw-act')) return swAct(li, e.target.closest('.sw-act').dataset.sw);
-  if (Date.now() - swLast < 400) return;       // Ende einer Wischgeste ist kein Tippen
-  if (swOpen) { swClose(); return; }            // Tippen schließt offene Knöpfe
-  current = (await store.listItems()).find(i => i.id === li.dataset.id);
+  if (pantrySw.eat()) return;
+  const it = (await store.listItems()).find(i => i.id === li.dataset.id); if (it) openItemView(it);
+});
+function openUse(it) {
+  current = it;
   $('#use-title').textContent = current.name;
   $('#use-qty').value = current.qty;
   const frozen = !!current.frozenAt, d = daysLeft(current.expiry);
@@ -251,7 +326,79 @@ $('#pantry-list').addEventListener('click', async e => {
       ? `Einfrieren: haltbar bis ca. ${fmtDate(fz.date)} (${fz.months} Monate, ${fz.source ? 'laut ' + esc(fz.source) : 'Annahme ohne Quelle'}).${fz.hint ? ' ' + esc(fz.hint) : ''}`
       : (d != null && d < 0 && !frozen ? 'Abgelaufenes nicht mehr einfrieren.' : '');
   $('#use-dialog').showModal();
-});
+}
+
+// ---------- Vorrat-Detail (v79, Entwurf 05): Vollbild wie „Gericht“ ----------
+const longDay = iso => iso ? new Date(iso + 'T12:00').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long' }) : '–';
+function itemViewEl() {
+  let d = document.getElementById('item-view'); if (d) return d;
+  d = Object.assign(document.createElement('dialog'), { id: 'item-view', className: 'dish iv' });
+  d.setAttribute('aria-label', 'Artikel');
+  document.body.appendChild(d);
+  d.addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if ('ivClose' in b.dataset) return d.close();
+    const it = (await store.listItems()).find(i => i.id === d.dataset.id);
+    if (!it) return d.close();
+    const act = b.dataset.iv;
+    if (act === 'shop') return quickAct(it, 'shop');
+    d.close();
+    if (act === 'eaten' || act === 'wasted' || act === 'edit') return quickAct(it, act);
+    if (act === 'more') return openUse(it);
+  });
+  let sx = null, sy = null;
+  d.addEventListener('touchstart', e => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; }, { passive: true });
+  d.addEventListener('touchend', e => { if (sx == null) return; const t = e.changedTouches[0]; if (sx < 40 && t.clientX - sx > 90 && Math.abs(t.clientY - sy) < 60) d.close(); sx = null; }, { passive: true });
+  return d;
+}
+function openItemView(it) {
+  const d = itemViewEl(); d.dataset.id = it.id;
+  const left = daysLeft(it.expiry), frozen = !!it.frozenAt;
+  // Frischebalken: Anteil der verbrauchten Haltbarkeit seit dem Einkauf
+  const from = it.frozenAt || (it.addedAt ?? '').slice(0, 10), total = from && it.expiry ? Math.max(1, Math.round((new Date(it.expiry + 'T12:00') - new Date(from + 'T12:00')) / 864e5)) : null;
+  const used = total && left != null ? Math.max(0.04, Math.min(1, 1 - left / total)) : null;
+  const col = left == null ? 'var(--gray)' : left <= 0 ? 'var(--red)' : left <= WARN_DAYS ? 'var(--orange)' : frozen ? 'var(--blue)' : 'var(--green)';
+  const qty = partsLabel(it) || `${+(+it.qty).toFixed(2)} ${it.unit === 'Portion' && it.qty != 1 ? 'Portionen' : it.unit}`;
+  const rows = [
+    ['Menge', qty + (it.size ? ' · ' + it.size : '')],
+    ['Ort', it.location],
+    [frozen ? 'Tiefkühl bis' : 'Haltbar bis', it.expiry ? longDay(it.expiry) : 'ohne Datum'],
+    frozen && ['Eingefroren', longDay(it.frozenAt)],
+    frozen && it.origExpiry && ['MHD (Kühlschrank)', longDay(it.origExpiry)],
+    it.openedAt && ['Geöffnet', longDay(it.openedAt)],
+    it.addedAt && ['Eingetragen', new Date(it.addedAt).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })],
+    it.price != null && ['Preis', eur(it.price) + (it.qty > 1 && it.unit === 'Stk' ? ' gesamt' : '')],
+    ['Kategorie', it.category],
+    minStockFor(it.name) && ['Mindestbestand', String(minStockFor(it.name))],
+    it.nutrition && nutritionLine(it.nutrition) && ['Nährwerte', nutritionLine(it.nutrition)],
+  ].filter(Boolean);
+  const uses = isFoodCat(it.category) ? plannedUses(it.name) : [];
+  const fz = !frozen && it.location !== 'Gefrierschrank' && !(left != null && left < 0);
+  d.innerHTML = `<div class="iv-top"><button type="button" class="nav-back" data-iv-close>${'<svg viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2L2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'}<span>Vorrat</span></button></div>
+    <div class="iv-head">
+      <span class="iv-ico" aria-hidden="true">${iconFor(it.name, it.category)}</span>
+      <h2 class="iv-title" tabindex="-1" autofocus>${esc(it.name)}</h2>
+      ${expiryBadge(left, frozen)}
+      ${used != null ? `<div class="iv-bar" role="img" aria-label="Haltbarkeit zu ${Math.round(used * 100)} Prozent verstrichen"><i style="width:${Math.round(used * 100)}%;background:${col}"></i></div>` : ''}
+    </div>
+    <div class="iv-acts">
+      <button type="button" class="iv-act green" data-iv="eaten">${SW_ICON.check}<span>Aufgebraucht</span></button>
+      <button type="button" class="iv-act blue" data-iv="shop">${SW_ICON.shop}<span>Einkaufsliste</span></button>
+      <button type="button" class="iv-act orange" data-iv="edit">${SW_ICON.edit}<span>Bearbeiten</span></button>
+    </div>
+    <p class="sec-h">Details</p>
+    <ul class="list kv">${rows.map(([k, v]) => `<li><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></li>`).join('')}</ul>
+    <p class="sec-h">Weitere Aktionen</p>
+    <ul class="list kv acts">
+      <li><button type="button" class="row-btn" data-iv="more">Teilmenge verbrauchen${fz ? ', einfrieren' : frozen ? ', auftauen' : ''} …<span class="chev">›</span></button></li>
+      <li><button type="button" class="row-btn danger" data-iv="wasted">Entsorgt (zählt als Verlust)</button></li>
+    </ul>
+    <p class="sec-h">Im Wochenplan</p>
+    <p class="iv-uses">${uses.length ? uses.map(u => `${esc(u.day)}: ${esc(u.title)}`).join('<br>') : 'Noch in keinem Gericht geplant.'}</p>`;
+  if (!d.open) d.showModal();
+  d.scrollTop = 0;
+}
+
 $('#use-dialog').addEventListener('close', async () => {
   const v = $('#use-dialog').returnValue;
   if (!current) return;
@@ -611,7 +758,45 @@ async function renderLog() {
   const hintText = h => h.kind === 'waste'
     ? `🗑️ <b>${esc(pretty(h.key))} ${esc(h.label)}</b>: ${pct(h.quota)} weggeworfen (${eur(h.wasted)}). Kleinere Packung oder seltener kaufen.`
     : `💡 <b>${esc(pretty(h.key))}</b>: Nur in ${esc(h.best)} gekauft (${eur(h.unitPrice.value)}/${h.unitPrice.per}) wären es ${eur(h.saving)} weniger gewesen.`;
-  $('#month-stats').innerHTML = `${budgetBar(bal.spent - (bal.deposit?.net ?? 0) - bathOf(bal), ym)}
+  // v79 (Entwurf 16/17): Ring nach Kategorie und Balken nach Packungsgröße
+  const [yy, mm] = ym.split('-').map(Number), mLong = new Date(yy, mm - 1, 1).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+  const closed = ym < ymOf(new Date()), lastDay = new Date(yy, mm, 0);
+  setHead('log', { pre: closed ? `Abgeschlossen am ${lastDay.getDate()}. ${lastDay.toLocaleDateString('de-DE', { month: 'long' })}` : 'Laufender Monat', title: 'Monatsbilanz', sub: [mLong, hhName()].filter(Boolean).join(' · ') });
+  const PAL = ['var(--blue)', 'var(--orange)', 'var(--green)', '#af52de', '#32ade6', 'var(--yellow)', '#ff2d55', 'var(--indigo)', 'var(--gray)'];
+  const cats = bal.byCategory.filter(c => c.total > 0 && c.category !== 'Pfand'), catSum = cats.reduce((n, c) => n + c.total, 0) || 1;
+  const top = cats.slice(0, 8), rest = cats.slice(8).reduce((n, c) => n + c.total, 0);
+  const slices = [...top.map((c, k) => ({ label: c.category, total: c.total, col: PAL[k] })), ...(rest ? [{ label: 'Weitere', total: Math.round(rest * 100) / 100, col: PAL[8] }] : [])];
+  const R = 70, C = 2 * Math.PI * R; let acc = 0;
+  const donut = `<svg viewBox="0 0 180 180" class="donut" aria-hidden="true"><g transform="rotate(-90 90 90)">${slices.map(x => { const f = x.total / catSum, len = Math.max(0, f * C - 2.5), seg = `<circle cx="90" cy="90" r="${R}" fill="none" stroke="${x.col}" stroke-width="26" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-acc * C).toFixed(2)}"/>`; acc += f; return seg; }).join('')}</g></svg>`;
+  const prodOf = cat => bal.byProduct.filter(p => p.category === cat).slice(0, 3).map(p => pretty(p.key)).join(', ');
+  const pctS = n => (n * 100).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' %';
+  // Packungsgröße aus Bon-Größe oder Name (g/ml); Stückware ohne Gewicht extra
+  const SZ = [['Klein', 'bis 250 g', 0, 250], ['Mittel', '250 bis 500 g', 250, 500], ['Groß', '500 g bis 1 kg', 500, 1000], ['Vorteilspack', 'über 1 kg', 1000, Infinity]];
+  const bySz = SZ.map(([label, sub]) => ({ label, sub, total: 0 })), noSize = { label: 'Ohne Größe', sub: 'Stückware, lose oder unbekannt', total: 0 };
+  for (const l of log) {
+    if (l.type !== 'bought' || ymOf(l.at) !== ym || l.category === 'Pfand' || !(l.price > 0)) continue;
+    const z = parseSize(l.size) ?? parseSize(l.itemName);
+    const k = z && (z.unit === 'g' || z.unit === 'ml') ? SZ.findIndex(([, , a, b]) => z.amount > a && z.amount <= b) : -1;
+    (k >= 0 ? bySz[k] : noSize).total += l.price;
+  }
+  const szAll = [...bySz, ...(noSize.total ? [noSize] : [])].map(x => ({ ...x, total: Math.round(x.total * 100) / 100 }));
+  const szSum = szAll.reduce((n, x) => n + x.total, 0) || 1, szMax = Math.max(...szAll.map(x => x.total), 0.01);
+  const balView = localStorage.getItem('balView') || 'cat';
+  const segB = (v, t) => `<button type="button" data-view="${v}" class="${balView === v ? 'active' : ''}">${t}</button>`;
+  const dotRow = (col, name, sub, total, share) => `<li><span class="dot" style="background:${col}"></span><div class="main"><div class="name">${esc(name)}</div>${sub ? `<div class="meta">${esc(sub)}</div>` : ''}</div>
+    <div class="amt"><b>${eur(total)}</b><small>${pctS(share)}</small></div></li>`;
+  $('#month-stats').innerHTML = `<div class="seg bal-seg">${segB('cat', 'Kategorie')}${segB('size', 'Packungsgröße')}${segB('product', 'Lebensmittel')}</div>
+    <div id="bal-catv" class="${balView === 'cat' ? '' : 'hidden'}">
+      <div class="card donut-card">${cats.length ? `<div class="donut-w">${donut}<div class="donut-c"><b>${eur(bal.spent)}</b><span>ausgegeben</span></div></div>` : '<p class="muted">Keine Einkäufe in diesem Monat.</p>'}</div>
+      ${cats.length ? `<p class="sec-h">Nach Kategorie</p><ul class="list bal-list">${slices.map(x => dotRow(x.col, x.label, x.label === 'Weitere' ? '' : prodOf(x.label), x.total, x.total / catSum)).join('')}</ul>` : ''}
+    </div>
+    <div id="bal-sizev" class="${balView === 'size' ? '' : 'hidden'}">
+      <div class="card sz-card">${szAll.map((x, k) => `<div class="sz-row"><div class="sz-top"><span><b>${esc(x.label)}</b> ${esc(x.sub)}</span><span class="muted">${eur(x.total)}</span></div>
+        <div class="sz-bar"><i style="width:${Math.round(x.total / szMax * 100)}%;background:${PAL[k]}"></i></div></div>`).join('')}</div>
+      <p class="sec-h">Nach Packungsgröße</p><ul class="list bal-list">${szAll.map((x, k) => dotRow(PAL[k], x.label, x.sub, x.total, x.total / szSum)).join('')}</ul>
+      <p class="tiny muted">Grundlage: Packungsgröße vom Kassenbon oder aus dem Namen. Pfand zählt nicht mit.</p>
+    </div>
+    ${budgetBar(bal.spent - (bal.deposit?.net ?? 0) - bathOf(bal), ym)}
     <div class="stats">
       <div class="stat"><span class="muted">Ausgegeben</span><b>${eur(bal.spent)}</b>${arrow(bal.spentDiff)}</div>
       <div class="stat"><span class="muted">Weggeworfen</span><b>${eur(bal.wasted)}</b>${bal.hasPrev ? arrow(Math.round((bal.wasted - bal.prevWasted) * 100) / 100) : ''}</div>
@@ -621,8 +806,7 @@ async function renderLog() {
     ${bal.deposit.paid || bal.deposit.back ? `<p class="muted">♻️ Pfand: ${eur(bal.deposit.paid)} bezahlt, ${eur(bal.deposit.back)} zurück (netto ${eur(bal.deposit.net)}). Ist in „Ausgegeben“ enthalten, nicht bei den Lebensmitteln.</p>` : ''}
     ${bal.hasPrev || !sh.showBalCompare ? '' : '<p class="muted">Vergleich mit dem Vormonat erscheint, sobald es Daten aus dem Vormonat gibt.</p>'}
     ${bal.hints.length && sh.showBalHints ? `<h2>Spartipps</h2><ul class="list small hints">${bal.hints.slice(0, 6).map(h => `<li><div class="main">${hintText(h)}</div></li>`).join('')}</ul>` : ''}
-    <div class="seg"><button data-view="product" class="active">Je Lebensmittel</button><button data-view="cat">Je Kategorie</button></div>
-    <ul id="bal-product" class="list small">${bal.byProduct.map(p => `
+    <ul id="bal-product" class="list small ${balView === 'product' ? '' : 'hidden'}">${bal.byProduct.map(p => `
       <li data-key="${esc(p.key)}"><div class="main">${esc(pretty(p.key))}
         <div class="meta">${p.count}× gekauft ${arrow(p.diff)}</div>
         <table class="sizes">${p.sizes.map(v => `<tr><td>${esc(v.label)}</td><td>${v.count}×</td><td>${eur(v.total)}</td>
@@ -630,9 +814,7 @@ async function renderLog() {
           <td>${v.waste?.wasted && sh.showWaste ? `<span class="waste ${v.waste.quota >= 0.25 ? 'bad' : ''}">🗑️ ${pct(v.waste.quota)}</span>` : ''}</td></tr>`).join('')}</table>
         </div><b>${eur(p.total)}</b></li>`).join('')
       || '<li class="muted">Keine Einkäufe in diesem Monat.</li>'}</ul>
-    <ul id="bal-cat" class="list small hidden">${bal.byCategory.map(c =>
-      `<li><div class="main">${esc(c.category)}</div><b>${eur(c.total)}</b></li>`).join('')}</ul>
-    <p class="muted">Tippe auf ein Lebensmittel, um es mit einem anderen zusammenzufassen (z. B. „Rinderhackfleisch“ → „Rinderhack“).</p>
+    <p class="muted ${balView === 'product' ? '' : 'hidden'}" id="bal-alias-note">Tippe auf ein Lebensmittel, um es mit einem anderen zusammenzufassen (z. B. „Rinderhackfleisch“ → „Rinderhack“).</p>
     <button id="btn-csv">Als Tabelle (CSV) exportieren</button>`;
   const label = { bought: '🛒', eaten: '✅', wasted: '🗑️', drink: '🥤' };
   $('#log-list').innerHTML = log.filter(l => ymOf(l.at) === ym && (l.type !== 'drink' || drinkLevel() >= 2)).slice(0, 200).map(l => `
@@ -648,10 +830,8 @@ $('#weight-box').addEventListener('click', async e => {
 $('#month-stats').addEventListener('click', async e => {
   const seg = e.target.closest('.seg button');
   if (seg) {
-    seg.closest('.seg').querySelectorAll('button').forEach(b => b.classList.toggle('active', b === seg));
-    $('#bal-product').classList.toggle('hidden', seg.dataset.view !== 'product');
-    $('#bal-cat').classList.toggle('hidden', seg.dataset.view !== 'cat');
-    return;
+    localStorage.setItem('balView', seg.dataset.view);
+    return renderLog();
   }
   if (e.target.id === 'btn-csv' && lastBalance) {
     const blob = new Blob(['﻿' + toCSV(lastBalance, monthInput.value)], { type: 'text/csv' });
@@ -894,6 +1074,7 @@ async function start() {
     WARN_DAYS = +(localStorage.getItem('warnDays') ?? 3); $('#warn-days').value = String(WARN_DAYS); renderSettings(); renderUtensils();
   }
   await renderPantry();
+  updateBadge();
   if (!planStarted) {
     initOnboarding({ store, getSettings, setSetting, ut: { load: loadUt, save: saveUt }, scanBarcode, lookupBarcode, askInput, openItem: () => openItem(null),
       applyExcludes: (want, known) => {
@@ -904,7 +1085,7 @@ async function start() {
       refresh: () => { renderPantry(); renderSettings(); renderUtensils(); document.dispatchEvent(new CustomEvent('pantry:changed')); } });
   }
   initEaten({ store, ask, askInput, renderPantry, getSettings, nowHM, canNotify, showNote, afterDinnerAsk: () => checkLeftoverPrompt() });
-  if (!planStarted) { planStarted = true; initPlan({ store, ask, askInput, partsOf, partsLeft, openEaten, configureParts, aiRecipePhoto, aiAdapt: adaptRecipe, allOffers: () => allOffers(store), addShop, renderPantry, setSetting }); }
+  if (!planStarted) { planStarted = true; initPlan({ setHead, makeSwipe, swIcon: SW_ICON, utensils, showTab, store, ask, askInput, partsOf, partsLeft, openEaten, configureParts, aiRecipePhoto, aiAdapt: adaptRecipe, allOffers: () => allOffers(store), addShop, renderPantry, setSetting }); }
   initHealth(store, $);
   checkReminders();
   pushStatus();
@@ -923,7 +1104,7 @@ function monthStartHint() {
   $('#bilanz-hint').addEventListener('click', () => {
     localStorage.setItem('bilanzSeen', prev);
     monthInput.value = prev;
-    document.querySelector('nav button[data-tab=log]').click();
+    showTab('log');
   });
 }
 
@@ -971,7 +1152,13 @@ renderUtensils();
 // Mit Supabase für den ganzen Haushalt geteilt und live abgeglichen (shared.js, eintragsweise zusammengeführt).
 const SHOP_KEY = 'speisekammer.shopping';
 const loadShop = () => { try { return JSON.parse(localStorage.getItem(SHOP_KEY)) ?? []; } catch { return []; } };
-const saveShop = l => localStorage.setItem(SHOP_KEY, JSON.stringify(l));
+const saveShop = l => { localStorage.setItem(SHOP_KEY, JSON.stringify(l)); updateBadge(); };
+// Zahl offener Einträge am Tab „Einkauf“ (v79)
+function updateBadge() {
+  const n = loadShop().filter(i => !i.done).length, b = $('#shop-badge'); if (!b) return;
+  b.textContent = n > 99 ? '99+' : String(n); b.classList.toggle('hidden', !n);
+  b.closest('button')?.setAttribute('aria-label', n ? `Einkauf, ${n} offen` : 'Einkauf');
+}
 const shopId = () => crypto.randomUUID?.() ?? String(Date.now() + Math.random());
 function addShop(name) {
   name = name.trim(); if (!name) return false;
@@ -1057,18 +1244,16 @@ function layoutFor(storeId = layoutStore()) {
 }
 const aisleOf = i => i.aisle || (c => AISLES.includes(c) ? c : 'Sonstiges')(guessCategory(i.name));
 let layoutEdit = false;
+// v79 (Entwurf 10/12): „Liste“ = nach Abteilung gruppiert, „Ladenlayout“ = nummerierte Abteilungen in der Reihenfolge des Ladens
 function renderShopSort(list) {
-  const st = getSettings(), order = layoutFor();
-  $('#shop-sort').innerHTML = !list.length ? '' : `<div class="seg wrap shop-sort-seg">
-      <button type="button" data-shopsort="aisle" class="${st.shopSort === 'aisle' ? 'active' : ''}">🧭 Nach Ladenweg</button>
-      <button type="button" data-shopsort="added" class="${st.shopSort !== 'aisle' ? 'active' : ''}">Wie eingetragen</button></div>
-    ${st.shopSort === 'aisle' ? `<div class="tiny muted shop-sort-store">Weg für <b>${esc(chainName(layoutStore()))}</b>
-      <button type="button" class="chip" data-layout-store>Laden wechseln</button>
-      <button type="button" class="chip" data-layout-edit>${layoutEdit ? 'Fertig' : 'Reihenfolge ändern'}</button></div>` : ''}
+  const st = getSettings(), order = layoutFor(), lay = st.shopSort === 'aisle';
+  $('#shop-sort').innerHTML = !list.length ? '' : `<div class="seg shop-sort-seg">
+      <button type="button" data-shopsort="added" class="${!lay ? 'active' : ''}">Liste</button>
+      <button type="button" data-shopsort="aisle" class="${lay ? 'active' : ''}">Ladenlayout</button></div>
     ${layoutEdit ? `<ol class="list small layout-edit">${order.map((a, i) => `<li><span class="main">${i + 1}. ${esc(a)}</span>
       <button type="button" class="ghost" data-aisle-move="${i}" data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="Nach oben">↑</button>
       <button type="button" class="ghost" data-aisle-move="${i}" data-dir="1" ${i === order.length - 1 ? 'disabled' : ''} aria-label="Nach unten">↓</button></li>`).join('')}</ol>
-      <p class="tiny muted">So, wie ihr durch den Laden geht. Gilt für den ganzen Haushalt.</p>` : ''}`;
+      <p class="tiny muted">So, wie ihr durch den Laden geht. Gilt für den ganzen Haushalt.</p><button type="button" class="chip" data-layout-edit>Fertig</button>` : ''}`;
 }
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-shopsort],[data-layout-edit],[data-layout-store],[data-aisle-move],[data-set-aisle]'); if (!b) return;
@@ -1099,23 +1284,30 @@ async function renderShop() {
   renderOfferAuto();
   const st = getSettings();
   renderShopSort(list);
-  // Nach Ladenweg: offene Einträge nach Abteilung, erledigte unten
-  const byAisle = st.shopSort === 'aisle';
-  const order = layoutFor(), rank = i => order.indexOf(aisleOf(i));
-  const sorted = byAisle ? [...list.filter(i => !i.done).sort((a, b) => rank(a) - rank(b)), ...list.filter(i => i.done)] : list;
-  let lastAisle = null;
-  $('#shop-list').innerHTML = sorted.map(i => {
-    const head = byAisle && !i.done && aisleOf(i) !== lastAisle ? `<li class="aisle-head">${esc(lastAisle = aisleOf(i))}</li>` : byAisle && i.done && lastAisle !== '✓' ? (lastAisle = '✓', '<li class="aisle-head">Erledigt</li>') : '';
+  setHead('shop', { pre: `${list.filter(i => !i.done).length} offen` });
+  const lay = st.shopSort === 'aisle';
+  const order = lay ? layoutFor() : AISLES, rank = i => order.indexOf(aisleOf(i));
+  const openL = list.filter(i => !i.done).sort((a, b) => rank(a) - rank(b)), doneL = list.filter(i => i.done);
+  // Angebots-Banner (Entwurf 10): passende Angebote für die offene Liste und grob gesparter Betrag
+  const hits = openL.map(i => ({ i, o: offersFor(i.name, offers)[0] })).filter(x => x.o);
+  const save = hits.reduce((n, x) => n + (x.o.regular ? Math.max(0, x.o.regular - x.o.price) : 0), 0);
+  $('#shop-banner').innerHTML = hits.length && st.showOfferTags ? `<div class="offer-banner"><span class="ob-ico" aria-hidden="true">🏷️</span><div><b>${hits.length} ${hits.length === 1 ? 'Angebot' : 'Angebote'} auf deiner Liste</b>
+    <p>${hits.slice(0, 4).map(x => esc(x.i.name)).join(', ')}${hits.length > 4 ? ' …' : ''}.${save >= 0.01 ? ` Du sparst etwa ${eur(save)}.` : ''}</p></div></div>` : '';
+  const wk = iso => iso ? ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][new Date(iso + 'T12:00').getDay()] : '';
+  const offerLine = o => `<div class="offer-line">Angebot: ${eur(o.price)}${o.regular ? ` statt ${eur(o.regular)}` : ''} bei ${esc(chainName(o.chain))}${o.until ? `, bis ${wk(o.until)}` : ''}${o.loyalty ? ' (mit App)' : ''}</div>`;
+  const offerChip = (o, acc) => `<button type="button" class="offer-chip${acc.has(o.id) ? ' on' : ''}" data-accept="${o.id}" aria-label="${acc.has(o.id) ? 'Angebot angenommen, antippen zum Zurücknehmen' : 'Angebot annehmen'}">${o.regular ? `−${Math.round((1 - o.price / o.regular) * 100)} %` : eur(o.price)}</button>`;
+  const row = i => {
     const t = !i.done && !i.tipDismissed ? tipFor(i.name, tipsOn) : null;
-    return `${head}<li data-id="${i.id}" class="shop-item ${i.done ? 'done' : ''}">
-      <div class="shop-row">
-        <button class="shop-check" aria-label="Abhaken">${i.done ? '☑️' : '⬜'}</button>
+    const os = !i.done && st.showOfferTags ? offersFor(i.name, offers).slice(0, 2) : [];
+    return `<li data-id="${i.id}" class="shop-item swipe ${i.done ? 'done' : ''}">
+      <div class="sw-actions sw-start">${!i.done ? `<button type="button" class="sw-act sw-shop" data-sw="offer">${SW_ICON.tag}<span>Angebot</span></button><button type="button" class="sw-act sw-edit" data-set-aisle="${i.id}">${SW_ICON.aisle}<span>Abteilung</span></button>` : ''}</div>
+      <div class="sw-actions sw-end"><button type="button" class="sw-act sw-wasted" data-sw="del">${SW_ICON.trash}<span>Löschen</span></button></div>
+      <div class="sw-body shop-body"><div class="shop-row">
+        <button type="button" class="shop-check" role="checkbox" aria-checked="${i.done}" aria-label="${esc(i.name)} abhaken"><i></i></button>
         <div class="main"><div class="name">${esc(i.name)}${t?.good && st.showGoodNote ? ' <span class="good-tag">✓ gute Wahl</span>' : ''}</div>
           ${t?.good && t.text && st.showGoodNote ? `<div class="good-note">${esc(t.text)}${moreHtml(t)}</div>` : ''}
-          ${!i.done && st.showOfferTags ? offersFor(i.name, offers).slice(0, 3).map(o => offerTag(o, acc)).join('') : ''}</div>
-        ${!i.done && byAisle ? `<button class="ghost" data-set-aisle="${i.id}" aria-label="Abteilung ändern" title="Abteilung ändern">🧭</button>` : ''}
-        ${!i.done ? '<button class="ghost shop-offer" aria-label="Angebot eintragen" title="Angebot eintragen">🏷️</button>' : ''}
-        <button class="ghost shop-del" aria-label="Entfernen">✕</button>
+          ${os.map(offerLine).join('')}</div>
+        ${os[0] ? offerChip(os[0], acc) : ''}
       </div>
       ${t && !t.good ? `<div class="tip">
         <b>💡 ${esc(t.title)}</b><p>${esc(t.text)}</p>
@@ -1124,9 +1316,17 @@ async function renderShop() {
         ${t.excl ? `<p class="tiny muted">${esc(EXCLUDE_NOTE)}</p><div class="tip-alts">${t.excl.map(([w, l]) => exclBtn(w, l, 'Tipp')).join('')}</div>` : ''}
         ${moreHtml(t)}
         <button class="tip-keep">Behalten, Tipp ausblenden</button>
-      </div>` : ''}
+      </div>` : ''}</div>
     </li>`;
-  }).join('');
+  };
+  const groups = []; for (const i of openL) { const a = aisleOf(i); (groups.at(-1)?.a === a ? groups.at(-1).l : (groups.push({ a, l: [] }), groups.at(-1).l)).push(i); }
+  $('#shop-list').classList.toggle('lay', lay);
+  $('#shop-list').innerHTML = (lay && openL.length ? `<li class="lay-store"><span aria-hidden="true">🚪</span><span>Weg für <b>${esc(chainName(layoutStore()))}</b>. Reihenfolge nach Abteilungen.</span>
+      <span class="lay-btns"><button type="button" class="head-link" data-layout-store>Laden</button><button type="button" class="head-link" data-layout-edit>${layoutEdit ? 'Fertig' : 'Reihenfolge'}</button></span></li>` : '')
+    + groups.map((g, k) => (lay ? `<li class="lay-step"><span class="lay-n">${k + 1}</span><span class="lay-t"><b>${esc(g.a)}</b><small>Abteilung ${order.indexOf(g.a) + 1} von ${order.length}</small></span></li>`
+      : `<li class="aisle-head">${esc(g.a)}</li>`) + g.l.map(row).join('')).join('')
+    + (doneL.length ? `<li class="aisle-head">Erledigt</li>${doneL.map(row).join('')}` : '');
+  shopSw.close();
   $('#shop-empty').classList.toggle('hidden', list.length > 0);
   $('#shop-clear').classList.toggle('hidden', !list.some(i => i.done));
 
@@ -1169,8 +1369,12 @@ async function renderShop() {
 $('#shop-add').addEventListener('click', () => { addShop($('#shop-new').value); $('#shop-new').value = ''; });
 $('#shop-new').addEventListener('keydown', e => { if (e.key === 'Enter') $('#shop-add').click(); });
 $('#shop-clear').addEventListener('click', () => { saveShop(loadShop().filter(i => !i.done)); renderShop(); });
+const shopSw = makeSwipe($('#shop-list'));
+const shopSwClose = () => shopSw.close();
 $('#tab-shop').addEventListener('click', e => {
+  if (e.target.closest('.shop-body') && !e.target.closest('button, a, summary') && shopSw.eat()) return;
   const b = e.target.closest('button'); if (!b) return;
+  if (b.closest('.sw-act')) shopSw.close();
   if (b.id === 'offer-refresh') return refreshOffers(true);
   if (b.dataset.accept) { const a = loadAccepted(); a.has(b.dataset.accept) ? a.delete(b.dataset.accept) : a.add(b.dataset.accept); saveAccepted(a); return renderShop(); }
   if (b.dataset.acceptAdd) { const a = loadAccepted(); a.add(b.dataset.acceptAdd); saveAccepted(a); }
@@ -1178,9 +1382,10 @@ $('#tab-shop').addEventListener('click', e => {
   if (b.dataset.hideHint) { hideHint(b.dataset.hideHint); return renderShop(); }
   const li = b.closest('li[data-id]'); if (!li) return;
   const l = loadShop(), it = l.find(x => x.id === li.dataset.id);
-  if (b.classList.contains('shop-offer')) return openOffer(it.name);
+  if (b.dataset.sw === 'offer') return openOffer(it.name);
   if (b.classList.contains('shop-check')) it.done = !it.done;
-  else if (b.classList.contains('shop-del')) l.splice(l.indexOf(it), 1);
+  else if (b.dataset.sw === 'del') { const k = l.indexOf(it); l.splice(k, 1); saveShop(l); renderShop();
+    undoToast(`${it.name} gelöscht`, async () => { const m = loadShop(); m.splice(Math.min(k, m.length), 0, it); saveShop(m); renderShop(); }); return; }
   else if (b.dataset.alt) { it.name = b.dataset.alt; }
   else if (b.classList.contains('tip-keep')) it.tipDismissed = true;
   else return;
@@ -1254,7 +1459,7 @@ const SWITCHES = {
     ['showBalCompare', 'Vergleich mit dem Vormonat'], ['showBalHints', 'Spartipps'], ['showUnitPrice', 'Grundpreis (€/kg, €/l)'], ['showWaste', 'Wegwerf-Quote'],
   ],
   '#settings-me': [
-    ['weightOn', 'Gewicht eintragen (einmal pro Woche)', 'Kurve unter „Verlauf“, ohne Bewertung. Nur für dich sichtbar.'],
+    ['weightOn', 'Gewicht eintragen (einmal pro Woche)', 'Kurve unter Mehr → Monatsbilanz, ohne Bewertung. Nur für dich sichtbar.'],
     ['shiftsOn', 'Dienstplan nutzen', 'Früh, Spät, Nacht, Frei: Essenszeiten und Erinnerungen passen sich an'],
     ['shiftTips', 'Tipps zur Schicht anzeigen', 'Kurze Hinweise passend zu Schicht und euren Zeiten', 'shiftsOn'],
     ['workNoFridge', 'Kein Kühlschrank auf der Arbeit', 'Mitnehm-Essen, das ungekühlt hält', 'shiftsOn'],
@@ -1663,7 +1868,7 @@ function showDebug() {
   const el = $('#app-version'); if (!el) return;
   const g = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return localStorage.getItem(k); } };
   const d = g('speisekammer.dbg'), d2 = g('speisekammer.dbg2'), d3 = g('speisekammer.dbg3'), t = s => s ? String(s).slice(11, 19) : '–';
-  el.textContent = `Version v78 · Start ${t(d?.at)}: ${d?.diff?.length ? 'Server überschrieb ' + d.diff.join('; ') : 'nichts überschrieben'} · zuletzt gesendet ${t(d2?.at)} (${d2?.key?.replace('speisekammer.', '') ?? '–'}) · beim Server angekommen ${t(d3)}`;
+  el.textContent = `Version v79 · Start ${t(d?.at)}: ${d?.diff?.length ? 'Server überschrieb ' + d.diff.join('; ') : 'nichts überschrieben'} · zuletzt gesendet ${t(d2?.at)} (${d2?.key?.replace('speisekammer.', '') ?? '–'}) · beim Server angekommen ${t(d3)}`;
 }
 document.addEventListener('shared:saved', showDebug); document.addEventListener('shared:error', e => { const el = $('#app-version'); if (el) el.textContent = 'Speicherfehler: ' + e.detail.message; });
 setTimeout(showDebug, 3000);
@@ -1730,6 +1935,130 @@ initAi({ store, ask, toast, context: aiContext });
 renderSettings();
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+// ---------- Heute (v79, Entwurf 01) ----------
+const hhName = () => (store.mode === 'supabase' ? store.household?.()?.name : '') || '';
+function hhLine() {
+  const n = +getSettings().householdSize || 0, name = hhName();
+  return [name, n ? `${n} ${n === 1 ? 'Person' : 'Personen'}` : ''].filter(Boolean).join(' · ');
+}
+function renderToday() {
+  const el = $('#tab-today'); if (!el) return;
+  const now = new Date();
+  setHead('today', { pre: now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }), title: 'Heute', sub: hhLine() });
+  const st = pantryStats, w = (() => { try { return weekStats(); } catch { return null; } })();
+  const t = (() => { try { return todayInfo(); } catch { return null; } })();
+  const rings = ringsHtml([
+    st && { value: st.soon + st.gone, max: Math.max(1, st.dated), color: 'var(--orange)', label: 'Bald ablaufend', sub: `in ${WARN_DAYS} ${WARN_DAYS === 1 ? 'Tag' : 'Tagen'}${st.gone ? `, ${st.gone} abgelaufen` : ''}`, text: String(st.soon + st.gone) },
+    w && { value: w.fish, max: w.goalFish || 1, color: 'var(--blue)', label: 'Fisch', sub: 'diese Woche', text: w.goalFish ? `${w.fish}/${w.goalFish}` : `${w.fish}×` },
+    st && st.dated && { value: st.fresh, max: st.dated, color: 'var(--green)', label: 'Vorrat frisch', sub: `von ${st.dated} Artikeln`, text: `${Math.round(st.fresh / st.dated * 100)}%` },
+  ].filter(Boolean), 'today-rings');
+  const r = t?.recipe, done = t?.status === 'gekocht';
+  const hero = t?.day && (r || t.leftover) ? `<button type="button" class="hero-card" ${r ? `data-today-dish="${t.i}"` : 'data-go="plan"'}>
+      <span class="hero-img" style="--hue:${t.look.hue}"><span class="hero-time">${done ? '✓ Gekocht' : `${esc(t.mainAt)} Uhr`}</span>
+        ${t.look.deco.map((x, k) => `<span class="dish-deco ${k ? 'b' : 'a'}" aria-hidden="true">${x}</span>`).join('')}<span class="hero-big" aria-hidden="true">${t.leftover ? '🍲' : t.look.icon}</span></span>
+      <span class="hero-body"><span class="hero-kicker">${esc(t.mainName)} ${esc(t.mainAt)}</span><span class="hero-title">${esc(t.title)}</span>
+        <span class="hero-meta">${esc(t.leftover ? 'Reste · Aufwärmen · ca. 10 Min' : [r.min && `${r.min} Min`, r.kcal && `ab ${r.kcal} kcal`, r.method].filter(Boolean).join(' · '))}</span><span class="chev" aria-hidden="true">›</span></span></button>`
+    : `<button type="button" class="hero-card empty" data-go="plan"><span class="hero-body"><span class="hero-title">Heute ist noch nichts geplant</span><span class="hero-meta">Im Wochenplan ein Gericht wählen</span><span class="chev" aria-hidden="true">›</span></span></button>`;
+  const others = (t?.others ?? []).map(m => `<p class="sec-h">${esc(m.name)}</p><button type="button" class="meal-card2" data-go="plan">
+      <span class="mc-img" aria-hidden="true">${m.warm ? '🍲' : '🥣'}</span><span class="main"><span class="hero-kicker">${esc(m.name)} (${m.warm ? 'warm' : 'kalt'}) ${esc(m.from.replace(/^0/, ''))}</span>
+      <span class="name">${esc(m.text)}</span></span><span class="chev" aria-hidden="true">›</span></button>`).join('');
+  const soon = (st?.soonItems ?? []).slice().sort((a, b) => (daysLeft(a.expiry) ?? 0) - (daysLeft(b.expiry) ?? 0)).slice(0, 5);
+  el.innerHTML = `${rings}
+    <p class="sec-h">${esc(t?.mainName ?? 'Abendessen')}</p>${hero}${others}
+    ${soon.length ? `<p class="sec-h"><span>Bald ablaufend</span><button type="button" class="head-link" data-go="pantry-soon">Alle ›</button></p>
+      <ul class="list">${soon.map(i => `<li class="tap" data-item="${i.id}"><span class="it-ico" aria-hidden="true">${iconFor(i.name, i.category)}</span><div class="main"><div class="name">${esc(i.name)}</div>
+        <div class="meta">${esc(+(+i.qty).toFixed(2))} ${esc(i.unit)}${i.size ? ' · ' + esc(i.size) : ''}</div></div>${expiryBadge(daysLeft(i.expiry), !!i.frozenAt)}</li>`).join('')}</ul>` : ''}`;
+}
+$('#tab-today').addEventListener('click', async e => {
+  const d = e.target.closest('[data-today-dish]'); if (d) return openDayDish(+d.dataset.todayDish);
+  const it = e.target.closest('[data-item]'); if (it) { const x = (await store.listItems()).find(i => i.id === it.dataset.item); if (x) openItemView(x); return; }
+});
+document.addEventListener('click', e => {
+  const g = e.target.closest('[data-go]'); if (!g) return;
+  const to = g.dataset.go;
+  if (to === 'pantry-soon') { pantrySeg = 'soon'; $('#filter-loc').value = ''; return showTab('pantry'); }
+  showTab(to);
+});
+document.addEventListener('pantry:changed', () => { if (curTab === 'today') renderToday(); });
+document.addEventListener('plan:rendered', () => { if (curTab === 'today') renderToday(); });
+document.addEventListener('shared:changed', e => { if (curTab === 'today' && ['speisekammer.plan', 'speisekammer.recipes'].includes(e.detail?.key)) renderToday(); updateBadge(); });
+
+// ---------- Mehr (v79, Entwurf 13) ----------
+const themeNow = () => localStorage.getItem(THEME_KEY) || 'auto';
+const isDark = () => themeNow() === 'dark' || (themeNow() === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+async function renderMore() {
+  const s = getSettings(), el = $('#tab-more');
+  setHead('more', {});
+  const n = +s.householdSize || 0, prefs = (s.prefs ?? []).map(p => PREFS.find(x => x[0] === p)?.[1]).filter(Boolean);
+  const me = s.myName, wk = [0, 1, 2, 3, 4, 5, 6].map(k => { const d = new Date(); d.setDate(d.getDate() + k); return shiftOf(me, isoLocal(d)); }).filter(c => c && c !== 'X');
+  const calSub = !s.shiftsOn ? 'Schichten eintragen, der Plan richtet sich danach' : wk.length ? `${me || 'Ich'}: ${[...new Set(wk)].map(c => SHIFTS[c].label + 'dienst').join(', ')} in den nächsten 7 Tagen` : `${me || 'Ich'}: keine Schicht in den nächsten 7 Tagen`;
+  const mm = mainMeal(s), remindAt = s.dinnerAuto ? `Automatisch vor ${s.dinnerAt} Uhr (nach Zubereitungszeit)` : `Täglich um ${s.dinnerTime} Uhr`;
+  const ym = ymOf(new Date()), mName = new Date().toLocaleDateString('de-DE', { month: 'long' });
+  let spent = null; try { spent = monthReport(await store.listLog(), ym, await store.getAliases()).spent; } catch { /* egal */ }
+  const row = (go, ico, bg, title, sub) => `<li><button type="button" class="nav-row" data-go="${go}"><span class="it-ico" style="background:${bg}" aria-hidden="true">${ico}</span>
+    <span class="main"><span class="name">${esc(title)}</span>${sub ? `<span class="meta">${esc(sub)}</span>` : ''}</span><span class="chev" aria-hidden="true">›</span></button></li>`;
+  const tint = c => `color-mix(in srgb, ${c} 18%, var(--cell))`;
+  el.innerHTML = `<p class="sec-h">Haushalt</p><ul class="list">${row('kitchen', '👫', tint('var(--blue)'), hhName() || 'Unser Haushalt', [n ? `${n} ${n === 1 ? 'Person' : 'Personen'}` : '', ...prefs].filter(Boolean).join(' · ') || 'Personen, Vorlieben, Geräte')}</ul>
+    <p class="sec-h">Planung</p><ul class="list">${row('cal', '📅', tint('var(--red)'), 'Kalender und Dienstplan', calSub)}${row('import', '🔗', tint('var(--orange)'), 'Rezept importieren', 'Per Link, mit Vorschau')}${row('scan', '🧾', tint('var(--green)'), 'Kassenbon scannen', 'Foto, KI oder Text einfügen')}</ul>
+    <p class="sec-h">Darstellung</p><ul class="list"><li class="switch-row"><label class="main"><span>Dunkler Modus${themeNow() === 'auto' ? '<br><small class="muted">Folgt gerade dem iPhone</small>' : ''}</span>
+      <input type="checkbox" role="switch" class="switch" id="more-dark" ${isDark() ? 'checked' : ''}></label></li>
+      ${themeNow() !== 'auto' ? '<li><button type="button" class="row-btn" id="more-auto">Wieder wie das iPhone (automatisch)</button></li>' : ''}</ul>
+    <p class="sec-h">Erinnerungen</p><ul class="list"><li class="switch-row"><label class="main"><span>${esc(mm.name)}<br><small class="muted">${esc(remindAt)}</small></span>
+      <input type="checkbox" role="switch" class="switch" id="more-remind" ${s.remindDinner ? 'checked' : ''}></label></li></ul>
+    <p class="sec-h">Auswertung</p><ul class="list">${row('log', '📊', tint('var(--green)'), `Monatsbilanz ${mName}`, spent != null ? `${eur(spent)} ausgegeben · Pfand extra` : 'Ausgaben, Verlust, Verlauf')}</ul>
+    <p class="sec-h">Einstellungen</p><ul class="list">${row('kitchen', '⚙️', 'var(--fill)', 'Alle Einstellungen', 'Anzeige, Mahlzeiten, Alexa, KI, Budget …')}</ul>
+    <p class="more-foot">Speisekammer · Version v79</p>`;
+}
+$('#tab-more').addEventListener('change', e => {
+  if (e.target.id === 'more-dark') { localStorage.setItem(THEME_KEY, e.target.checked ? 'dark' : 'light'); applyTheme(); renderMore(); }
+  if (e.target.id === 'more-remind') { const sw = document.querySelector('#settings-remind [data-k="remindDinner"]'); if (sw && sw.checked !== e.target.checked) sw.click(); else { setSetting('remindDinner', e.target.checked); renderSettings(); } renderMore(); }
+});
+$('#tab-more').addEventListener('click', e => { if (e.target.id === 'more-auto') { localStorage.removeItem(THEME_KEY); applyTheme(); renderMore(); } });
+
+// ---------- Rezept importieren (v79, Entwurf 18/19) ----------
+let impPrev = null, impMode = 'link';
+function renderImport() {
+  setHead('import', { pre: 'Neues Gericht', title: 'Rezept importieren' });
+  const el = $('#tab-import'), r = impPrev;
+  const host = (() => { try { return r?.url ? new URL(r.url).hostname.replace(/^www\./, '') : ''; } catch { return ''; } })();
+  el.innerHTML = `<p class="lead">Füge den Link einer Rezeptseite ein. Zutaten und Schritte werden übernommen.</p>
+    <div class="seg"><button type="button" data-imp-mode="link" class="${impMode === 'link' ? 'active' : ''}">Link</button><button type="button" data-imp-mode="text" class="${impMode === 'text' ? 'active' : ''}">Text einfügen</button></div>
+    ${impMode === 'link' ? `<label class="url-field"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>
+      <input id="imp-url" type="url" inputmode="url" placeholder="https://…" autocomplete="off" aria-label="Link zur Rezeptseite" value="${esc(r?.url ?? '')}"></label>`
+      : `<textarea id="imp-text" rows="7" placeholder="Titel, Zutaten und Zubereitung (von der Webseite kopiert)" aria-label="Rezepttext"></textarea>`}
+    <div class="btn-row"><button type="button" id="imp-photo" class="ai-only">Foto (KI)</button><button type="button" class="primary" id="imp-load">Vorschau laden</button></div>
+    <p class="tiny muted" id="imp-msg">${impMode === 'link' && store.mode !== 'supabase' ? 'Der Import per Link braucht die gemeinsame Datenbank (das Handy darf fremde Seiten nicht direkt lesen). Hier geht „Text einfügen“.' : ''}</p>
+    ${r ? `<p class="sec-h">Vorschau</p>
+      <div class="hero-card prev"><span class="hero-img" style="--hue:#5bbf72"><span class="hero-big" aria-hidden="true">🥘</span></span>
+        <span class="hero-body"><span class="hero-title">${esc(r.title)}</span><span class="hero-meta">${esc([r.min && `${r.min} Min`, r.kcal && `${r.kcal} kcal`, r.servings && `${r.servings} Portionen`].filter(Boolean).join(' · '))}</span></span></div>
+      ${host ? `<p class="tiny muted">Quelle: ${esc(host)}</p>` : ''}
+      <ul class="list dish-ing">${(r.need ?? []).map(n => `<li><div class="main"><div class="name">${esc(n[1])}</div>${n[2] ? `<div class="meta">${esc(n[2])}</div>` : ''}</div>${pantryHas(n[0]) ? '<span class="dish-st ok">✓ Im Vorrat</span>' : '<span class="dish-st miss">Fehlt</span>'}</li>`).join('') || '<li class="muted">Keine Zutaten erkannt.</li>'}</ul>
+      ${r.steps?.length ? `<p class="tiny muted">${r.steps.length} Schritte erkannt.</p>` : ''}
+      <div class="btn-row"><button type="button" id="imp-edit">Bearbeiten</button><button type="button" class="primary" id="imp-plan">In den Plan</button></div>
+      <button type="button" class="wide-btn" id="imp-store">In den Rezeptspeicher</button>
+      <button type="button" class="wide-btn" id="imp-shop">Fehlendes auf die Einkaufsliste</button>` : ''}`;
+}
+$('#tab-import').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.impMode) { impMode = b.dataset.impMode; return renderImport(); }
+  const msg = t => { const m = $('#imp-msg'); if (m) m.textContent = t; };
+  if (b.id === 'imp-load') {
+    if (impMode === 'text') { const p = parseRecipeText($('#imp-text').value); if (!p) return msg('Kein Rezept erkannt. Bitte Titel, Zutaten und Zubereitung einfügen.'); impPrev = recipeFromParts(p); renderImport(); return $('#tab-import .sec-h')?.scrollIntoView({ behavior: 'smooth' }); }
+    const url = $('#imp-url').value.trim(); if (!/^https?:\/\//i.test(url)) return msg('Bitte einen Link einfügen, der mit https:// beginnt.');
+    if (!store.importRecipe) return msg('Der Import per Link braucht die gemeinsame Datenbank. Bitte „Text einfügen“ nutzen: auf der Rezeptseite alles markieren, kopieren und hier einfügen.');
+    b.disabled = true; msg('Rezept wird geladen …');
+    try { impPrev = recipeFromParts({ ...(await store.importRecipe(url)), url }); renderImport(); }
+    catch (err) { b.disabled = false; msg('Import hat nicht geklappt: ' + shortErr(err.message) + ' Tipp: „Text einfügen“.'); }
+    return;
+  }
+  if (b.id === 'imp-photo') { const parts = await aiRecipePhoto(); if (parts) { impPrev = recipeFromParts(parts); renderImport(); } return; }
+  if (!impPrev) return;
+  if (b.id === 'imp-plan' || b.id === 'imp-store') { saveImported(impPrev, b.id === 'imp-plan' ? 'plan' : 'store'); impPrev = null; return showTab('plan'); }
+  if (b.id === 'imp-edit') { editImported(impPrev); return; }
+  if (b.id === 'imp-shop') { const add = (impPrev.need ?? []).filter(n => !pantryHas(n[0])).map(n => n[1]).filter(n => addShop(n)); toast(add.length ? `${add.length} ${add.length === 1 ? 'Zutat steht' : 'Zutaten stehen'} auf der Einkaufsliste` : 'Steht schon alles auf der Liste'); }
+});
+
+updateBadge();
 start().catch(e => { showGate('email'); gateMsg('Fehler beim Start: ' + e.message); });
 // Ausschluss-Knopf in Einkaufs-Tipps (z. B. Grapefruit): wirkt nur durch eigenen Tipp
 document.addEventListener('click', e => {
