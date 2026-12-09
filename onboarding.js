@@ -58,7 +58,8 @@ function loadDraft() {
 }
 
 // ---------- Schritte: html(), apply() = Auswahl übernehmen ----------
-const chip = (attr, val, label, on, extra = '') => `<button type="button" class="chip ${on ? 'accepted' : ''}" ${attr}="${esc(val)}" ${extra}>${on ? '✓ ' : ''}${esc(label)}</button>`;
+// v79 (Entwurf 20/21): Auswahl-Chips weiß, gewählt mit grünem Rand; Zustand für VoiceOver über aria-pressed
+const chip = (attr, val, label, on, extra = '') => `<button type="button" class="chip ${on ? 'accepted' : ''}" aria-pressed="${!!on}" ${attr}="${esc(val)}" ${extra}>${esc(label)}</button>`;
 const hint = t => `<p class="tiny muted">${t}</p>`;
 const sug = () => d.suggested ? '<span class="onb-sug">Vorschlag, bitte bestätigen oder ändern</span>' : '';
 
@@ -71,8 +72,9 @@ const STEPS = [
         <li><b>Gesundheit bleibt bei dir:</b> Angaben dazu werden nur auf diesem Handy gespeichert und nie hochgeladen.</li>
         <li><b>Die App berät nur:</b> den Essensplan ändert sie nie von selbst, auch nicht wegen Erkrankungen. Was weggelassen wird, bestimmst du.</li>
       </ul>` },
-  { id: 'you', title: 'Wer bist du, wer isst mit?', html: () => `
-      <label class="onb-f">Dein Name (für Dienstplan und Anzeige)<input id="onb-name" value="${esc(d.name)}" placeholder="z. B. Luca" autocomplete="off" enterkeyhint="done"></label>
+  { id: 'you', title: 'Wer isst mit?', lead: 'Die Speisekammer plant Portionen und Mengen für euren Haushalt.', html: () => `
+      <ul class="list onb-people"><li><span class="onb-av" aria-hidden="true">${esc((d.name || '?').trim().slice(0, 1).toUpperCase())}</span>
+        <label class="main">Dein Name <small class="muted">(für Dienstplan und Anzeige)</small><input id="onb-name" value="${esc(d.name)}" placeholder="z. B. Luca" autocomplete="off" enterkeyhint="done"></label></li></ul>
       <p class="onb-q">Wie viele Personen essen regelmäßig mit?</p>
       <div class="tip-alts">${[1, 2, 3, 4, 5, 6].map(n => chip('data-size', n, n === 6 ? '6+' : String(n), d.size === n)).join('')}</div>` ,
     apply: () => { const n = document.getElementById('onb-name')?.value.trim(); if (n) ctx.setSetting('myName', n); ctx.setSetting('householdSize', d.size); } },
@@ -113,13 +115,13 @@ const STEPS = [
   { id: 'shifts', title: 'Schichtdienst?', html: () => `
       <p class="onb-q">Arbeitest du im Früh-, Spät- oder Nachtdienst?</p>
       <div class="tip-alts">${chip('data-shifts', 'on', 'Ja, Dienstplan einschalten', d.shiftsOn)}${chip('data-shifts', 'off', 'Nein', !d.shiftsOn)}</div>
-      ${hint('Mit Dienstplan gibt es unter Plan → Kalender einen Monatskalender. Der Essensplan richtet sich dann nach deinen Schichten und Essenszeiten.')}`,
+      ${hint('Mit Dienstplan gibt es unter Mehr → Kalender und Dienstplan einen Monatskalender. Der Essensplan richtet sich dann nach deinen Schichten und Essenszeiten.')}`,
     apply: () => ctx.setSetting('shiftsOn', d.shiftsOn) },
   { id: 'stock', title: 'Bestandsaufnahme: Was ist da?', wide: true, html: () => stockHtml() },
   { id: 'done', title: 'Fertig 🎉', skip: false, html: () => `
-      <p>Die Einrichtung ist abgeschlossen. Alles lässt sich unter <b>Einstellungen</b> ändern, die Einrichtung selbst unter „🧭 Einrichtung wiederholen“.</p>
+      <p>Die Einrichtung ist abgeschlossen. Alles lässt sich unter <b>Mehr → Alle Einstellungen</b> ändern, die Einrichtung selbst unter „🧭 Einrichtung wiederholen“.</p>
       <ul class="onb-list">
-        <li><b>Vorrat:</b> mit ＋ weitere Artikel anlegen, mit 📷 Barcodes scannen, mit dem Bon-Tab Kassenbons einlesen.</li>
+        <li><b>Vorrat:</b> mit ＋ weitere Artikel anlegen, mit 📷 Barcodes scannen, unter Mehr → Kassenbon scannen Bons einlesen.</li>
         <li><b>Haltbarkeit:</b> bei der Bestandsaufnahme sind die Daten Schätzwerte. Tippe auf einen Artikel, um das Datum von der Packung einzutragen.</li>
         <li><b>Plan:</b> ${loadRecipes().length ? 'Eure Gerichte sind schon da.' : 'Es gibt noch keine Gerichte. Du kannst Beispielgerichte übernehmen und danach eigene eintragen.'}</li>
       </ul>
@@ -171,12 +173,11 @@ function ensureHost() {
 function paint() {
   const s = STEPS[step], last = step === STEPS.length - 1, n = STEPS.length;
   const keepScroll = host.querySelector('.onb-body')?.scrollTop ?? 0, keepInput = document.activeElement?.id;
-  host.innerHTML = `<div class="onb-top"><div class="onb-prog"><span style="width:${Math.round(step / (n - 1) * 100)}%"></span></div>
-      <div class="onb-meta"><span>${step === 0 ? 'Einrichtung' : last ? 'Geschafft' : `Schritt ${step} von ${n - 2}`}</span><button type="button" class="link" data-later>${last ? '' : 'Später'}</button></div></div>
-    <div class="onb-body"><h2>${esc(s.title)}</h2>${s.html()}</div>
-    <div class="onb-foot">${step > 0 && !last ? '<button type="button" class="chip" data-back>Zurück</button>' : '<span></span>'}
-      <span>${s.skip === false ? '' : '<button type="button" class="chip" data-skip>Überspringen</button>'}
-      <button type="button" class="primary" data-next>${step === 0 ? 'Los geht’s' : last ? 'Fertig' : 'Weiter'}</button></span></div>`;
+  host.innerHTML = `<div class="onb-top"><div class="onb-meta"><span>${step === 0 ? 'Einrichtung' : last ? 'Geschafft' : `Schritt ${step} von ${n - 2}`}</span>${s.skip === false ? '' : '<button type="button" class="link" data-skip>Überspringen</button>'}</div></div>
+    <div class="onb-body"><h2>${esc(s.title)}</h2>${s.lead ? `<p class="onb-lead">${esc(s.lead)}</p>` : ''}${s.html()}</div>
+    <div class="onb-foot"><div class="onb-dots" aria-hidden="true">${STEPS.map((x, k) => `<i class="${k === step ? 'on' : ''}"></i>`).join('')}</div>
+      <button type="button" class="primary onb-next" data-next>${step === 0 ? 'Los geht’s' : last ? 'Fertig' : 'Weiter'}</button>
+      <div class="onb-subs">${step > 0 && !last ? '<button type="button" class="link onb-sub" data-back>Zurück</button>' : ''}${last ? '' : '<button type="button" class="link onb-sub" data-later>Später</button>'}</div></div>`;
   host.querySelector('.onb-body').scrollTop = keepScroll;
   if (keepInput && keepInput.startsWith('onb-')) { const el = document.getElementById(keepInput); el?.focus?.(); }
 }
@@ -221,7 +222,7 @@ async function onClick(e) {
   else if (ds.stock) { const [n, c, l] = stockMeta(ds.stock); await bump(n, 1, c, l); }
   else if (ds.stockMinus) await bump(ds.stockMinus, -1);
   else if ('stockScan' in ds) return scanOne();
-  else if ('stockBon' in ds) { localStorage.setItem(DONE_KEY, 'done'); host.close(); document.querySelector('nav button[data-tab=scan]')?.click(); return; }
+  else if ('stockBon' in ds) { localStorage.setItem(DONE_KEY, 'done'); host.close(); window.__showTab?.('scan'); return; }
   else if ('stockOther' in ds) { ctx.openItem(); return; }
   else return;
   paint();

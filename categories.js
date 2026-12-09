@@ -105,3 +105,26 @@ export function packExpiry(pack, from = new Date()) {
 }
 // Geöffnet: VZ sagt nur „wenige Tage gekühlt“. 4 Tage sind ein Richtwert (Annahme).
 export const OPENED_DAYS = 4;
+
+// Symbol (Emoji) für Listen und Detailansicht (v79, nur Anzeige): erst nach Wort im Namen, sonst nach Kategorie
+const ICON_WORDS = [
+  ['lachs', '🐟'], ['fisch', '🐟'], ['thunfisch', '🐟'], ['seelachs', '🐟'], ['kabeljau', '🐟'], ['garnele', '🦐'], ['hähnchen', '🍗'], ['huhn', '🍗'], ['pute', '🍗'],
+  ['hack', '🥩'], ['rind', '🥩'], ['steak', '🥩'], ['schwein', '🥓'], ['speck', '🥓'], ['schinken', '🥓'], ['wurst', '🌭'], ['salami', '🍕'],
+  ['milch', '🥛'], ['joghurt', '🥣'], ['skyr', '🥣'], ['quark', '🥣'], ['butter', '🧈'], ['käse', '🧀'], ['gouda', '🧀'], ['mozzarella', '🧀'], ['sahne', '🥛'], ['eier', '🥚'], ['ei ', '🥚'],
+  ['brokkoli', '🥦'], ['paprika', '🫑'], ['tomate', '🍅'], ['gurke', '🥒'], ['karotte', '🥕'], ['möhre', '🥕'], ['kartoffel', '🥔'], ['zwiebel', '🧅'], ['knoblauch', '🧄'],
+  ['salat', '🥬'], ['spinat', '🥬'], ['pilz', '🍄'], ['champignon', '🍄'], ['mais', '🌽'], ['erbse', '🫛'], ['bohne', '🫘'], ['linse', '🫘'], ['kichererbse', '🫘'],
+  ['apfel', '🍎'], ['äpfel', '🍎'], ['banane', '🍌'], ['zitrone', '🍋'], ['orange', '🍊'], ['beere', '🫐'], ['erdbeer', '🍓'], ['traube', '🍇'], ['birne', '🍐'], ['kiwi', '🥝'],
+  ['toast', '🍞'], ['brot', '🍞'], ['brötchen', '🥖'], ['baguette', '🥖'], ['brezel', '🥨'], ['croissant', '🥐'],
+  ['spaghetti', '🍝'], ['nudel', '🍝'], ['pasta', '🍝'], ['reis', '🍚'], ['hafer', '🥣'], ['müsli', '🥣'], ['mehl', '🌾'], ['zucker', '🧂'], ['salz', '🧂'],
+  ['pizza', '🍕'], ['pommes', '🍟'], ['öl', '🫒'], ['kaffee', '☕'], ['tee', '🍵'], ['wasser', '💧'], ['saft', '🧃'], ['bier', '🍺'], ['wein', '🍷'],
+  ['schoko', '🍫'], ['keks', '🍪'], ['chips', '🥔'], ['nüsse', '🥜'], ['nuss', '🥜'], ['honig', '🍯'], ['marmelade', '🍯'], ['dose', '🥫'],
+];
+const ICON_CATS = { 'Obst': '🍎', 'Gemüse': '🥕', 'Milchprodukte': '🥛', 'Fleisch & Fisch': '🥩', 'Eier': '🥚', 'Brot & Backwaren': '🍞', 'Tiefkühl': '🧊',
+  'Trockenware': '🌾', 'Konserven': '🥫', 'Getränke': '🧃', 'Gewürze & Öle': '🧂', 'Süßes & Snacks': '🍫', 'Pfand': '♻️', 'Badezimmer': '🧴',
+  'Geschenke & Deko': '🎁', 'Elektro & Technik': '🔋', 'Tierbedarf': '🐾', 'Büro & Schule': '✏️', 'Haushalt': '🧽', 'Reste': '🍲', 'Sonstiges': '📦' };
+export function iconFor(name, category) {
+  const n = ' ' + String(name ?? '').toLowerCase() + ' ';
+  if (category && CATEGORIES[category]?.nonFood) return ICON_CATS[category] ?? '📦';
+  for (const [w, i] of ICON_WORDS) if (n.includes(w)) return i;
+  return ICON_CATS[category] ?? '🍽️';
+}
