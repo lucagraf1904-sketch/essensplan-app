@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Schreibwerk</title>
-<meta name="claude:search" content="Prototyp eines Workspace für wissenschaftliche Arbeiten: Projekt anlegen, Quellen sammeln, Gliederung bauen, Kapitel mit Seitenbelegen entwerfen, Zitate gegen Quellenstellen prüfen und als Text exportieren. Alle Daten sind Beispieldaten, es läuft keine KI. Ähnlich einem Schreib- und Literaturverwaltungs-Tool für Hausarbeiten.">
+<meta name="claude:search" content="Prototyp eines Workspace für wissenschaftliche Arbeiten: Projekt mit Zitierstil, Literatursuche und Tiefenrecherche in einem Beispielindex, Quellenverwaltung mit Webquellen, Belege mit Seitenzahl finden, simulierter Schreibagent mit Versionen, Entwurf, Export als Text und Credit-Konto. Alle Daten sind erfunden, es läuft keine KI.">
 <style>
-/* Layout: linke Schrittleiste, rechts ein Arbeitsbereich pro Schritt */
+/* Layout: linke Schrittleiste mit Credit-Konto, rechts ein Arbeitsbereich pro Schritt */
 :root{
   --bg:#f4f5f2; --panel:#ffffff; --ink:#1d2421; --muted:#5d6a64; --line:#d9ded9;
   --accent:#1f6f5c; --accent-ink:#ffffff; --ok:#2e7d32; --warn:#b26a00; --bad:#b3261e;
@@ -22,44 +22,59 @@
 html,body{margin:0;min-height:100%}
 body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--body)}
 h1,h2,h3{font-family:var(--display);font-weight:600;margin:0;text-wrap:balance}
+h2{font-size:18px;margin:22px 0 8px}
 button,input,select,textarea{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.app{display:grid;grid-template-columns:230px minmax(0,1fr);min-height:100vh}
-nav{background:var(--panel);border-right:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;gap:6px}
+.app{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:100vh}
+nav{background:var(--panel);border-right:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh;overflow:auto}
 .brand{font:600 22px var(--display);padding:0 8px 4px}
-.proj{padding:0 8px 14px;color:var(--muted);font-size:13px;border-bottom:1px solid var(--line);margin-bottom:8px}
-.step{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;background:none;border:0;border-radius:8px;padding:9px 10px;cursor:pointer}
+.proj{padding:0 8px 12px;color:var(--muted);font-size:13px;border-bottom:1px solid var(--line);margin-bottom:8px}
+.step{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:8px 10px;cursor:pointer}
 .step:hover{background:var(--bg)}
 .step[aria-current="true"]{background:var(--accent);color:var(--accent-ink)}
 .count{font-size:12px;opacity:.8;font-variant-numeric:tabular-nums}
-.note{margin-top:auto;font-size:12px;color:var(--muted);padding:8px;border-top:1px solid var(--line)}
-main{padding:28px clamp(16px,4vw,48px);max-width:960px;width:100%}
-.lead{color:var(--muted);margin:6px 0 20px;max-width:65ch}
+.wallet{margin-top:auto;border-top:1px solid var(--line);padding:10px 8px 0;font-size:13px}
+.wallet b{font-size:20px;font-variant-numeric:tabular-nums}
+.note{font-size:12px;color:var(--muted);padding:8px}
+main{padding:28px clamp(16px,4vw,48px);max-width:980px;width:100%}
+.lead{color:var(--muted);margin:6px 0 20px;max-width:68ch}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
-label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);flex:1 1 200px}
+.row.c{align-items:center}.sp{justify-content:space-between}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);flex:1 1 180px}
+label.chk{flex-direction:row;align-items:center;gap:8px;flex:0 0 auto;color:var(--ink)}
+label.chk input{width:auto}
 input,select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
 textarea{min-height:90px;resize:vertical}
 .btn{background:var(--accent);color:var(--accent-ink);border:0;border-radius:8px;padding:9px 14px;cursor:pointer;font-weight:600}
 .btn.ghost{background:none;color:var(--ink);border:1px solid var(--line)}
+.btn.sm{padding:5px 10px;font-size:13px}
 .btn:hover{filter:brightness(1.08)}
-.pill{display:inline-block;font-size:12px;border-radius:99px;padding:2px 9px;border:1px solid currentColor}
+.btn:disabled{opacity:.5;cursor:default}
+.pill{display:inline-block;font-size:12px;border-radius:99px;padding:2px 9px;border:1px solid currentColor;white-space:nowrap}
 .ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
-.src{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px}
-.src h3{font-size:16px}
+h3{font-size:16px}
 .meta{color:var(--muted);font-size:13px}
-.quote{border-left:3px solid var(--accent);padding:2px 12px;margin:8px 0;color:var(--ink)}
+.quote{border-left:3px solid var(--accent);padding:2px 12px;margin:8px 0}
+.cite{font-variant-numeric:tabular-nums;color:var(--muted)}
 ol.outline{padding-left:20px;margin:0}
 ol.outline li{padding:6px 0;border-bottom:1px solid var(--line)}
-.draft p{max-width:65ch}
-.cite{font-variant-numeric:tabular-nums}
 .empty{color:var(--muted);padding:18px;text-align:center;border:1px dashed var(--line);border-radius:12px}
-.bar{height:6px;background:var(--line);border-radius:6px;overflow:hidden;min-width:70px}
+.bar{height:6px;background:var(--line);border-radius:6px;overflow:hidden;min-width:80px}
 .bar>i{display:block;height:100%;background:var(--accent)}
-@media (max-width:760px){
+.banner{border:1px solid var(--warn);color:var(--ink);background:var(--panel);border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:13px}
+.tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+.tabs button{border:1px solid var(--line);background:none;border-radius:99px;padding:5px 14px;cursor:pointer}
+.tabs button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.draft p{max-width:68ch;margin:8px 0}
+.foot{font-size:13px;color:var(--muted);border-top:1px solid var(--line);margin-top:8px;padding-top:6px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+td,th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
+.tw{overflow-x:auto}
+@media (max-width:820px){
   .app{grid-template-columns:1fr}
-  nav{flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line)}
-  .brand,.proj,.note{width:100%;border:0;margin:0;padding:0 4px}
+  nav{position:static;height:auto;flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line)}
+  .step{width:auto}.brand,.proj,.wallet,.note{width:100%;border:0;margin:0;padding:0 4px}
   .note{display:none}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -73,182 +88,359 @@ ol.outline li{padding:6px 0;border-bottom:1px solid var(--line)}
   <nav aria-label="Arbeitsschritte">
     <div class="brand">Schreibwerk</div>
     <div class="proj" id="projLabel"></div>
-    <div id="steps" role="list"></div>
-    <div class="note">Prototyp mit Beispieldaten. Es läuft keine KI und es gibt keine echte Quellendatenbank.</div>
+    <div id="steps"></div>
+    <div class="wallet"><div class="meta">Credits</div><b id="bal"></b> <button class="btn ghost sm" data-go="konto">Konto</button></div>
+    <div class="note">Prototyp. Beispielindex mit erfundenen Werken, simulierter Schreibagent, keine echte KI und keine echte Recherche.</div>
   </nav>
   <main id="view"></main>
 </div>
 
 <script>
-/* ---------- Zustand ---------- */
-const KEY = "schreibwerk-v1";
-const defaults = {
-  project: { title: "Lernen mit digitalen Medien in der Berufsschule", question: "Wie wirkt sich der Einsatz digitaler Medien auf die Lernmotivation von Auszubildenden aus?", kind: "Hausarbeit", lang: "Deutsch" },
-  sources: [
-    { id: 1, author: "Beispiel, A.", year: 2020, title: "Digitale Medien im Berufsschulunterricht (Beispielquelle)", rel: 92, why: "Behandelt Medieneinsatz und Motivation direkt.", passages: [
-      { page: 14, text: "Beispieltext: Auszubildende berichten bei regelmäßigem Medieneinsatz von höherer Lernfreude." },
-      { page: 31, text: "Beispieltext: Der Effekt hängt stark von der didaktischen Einbettung ab." } ] },
-    { id: 2, author: "Muster, B. & Probe, C.", year: 2018, title: "Motivation im dualen System (Beispielquelle)", rel: 81, why: "Liefert ein Motivationsmodell für die Ausbildung.", passages: [
-      { page: 52, text: "Beispieltext: Autonomieerleben gilt als zentraler Faktor intrinsischer Motivation." } ] },
-    { id: 3, author: "Demo, D.", year: 2022, title: "Mediendidaktik kompakt (Beispielquelle)", rel: 64, why: "Allgemeiner Überblick, Bezug zur Berufsschule nur am Rand.", passages: [
-      { page: 8, text: "Beispieltext: Medien sind Mittel, kein Ziel des Unterrichts." } ] }
-  ],
-  outline: ["Einleitung", "Theoretischer Rahmen: Lernmotivation", "Digitale Medien im Unterricht", "Methodik", "Ergebnisse und Diskussion", "Fazit"],
-  chapters: {},
-  checks: []
-};
+/* ================= Beispielindex (erfundene Werke) ================= */
+const INDEX = [
+ {id:"w1",title:"Feedback in digitalen Lernumgebungen (Beispielwerk)",authors:"Beispiel, A.",year:2021,venue:"Zeitschrift für Beispielforschung",lang:"de",full:true,kw:"feedback digital lernumgebung lernförderlich rückmeldung",passages:[{page:12,text:"Beispieltext: Lernförderliches Feedback benennt konkrete Schritte zur Verbesserung statt nur das Ergebnis."},{page:27,text:"Beispieltext: Automatisiertes Feedback wirkt vor allem, wenn Lernende es zeitnah erhalten."}]},
+ {id:"w2",title:"Lernmotivation im dualen System (Beispielwerk)",authors:"Muster, B. & Probe, C.",year:2018,venue:"Berufsbildung Beispiel",lang:"de",full:true,kw:"motivation lernmotivation berufsschule ausbildung autonomie",passages:[{page:52,text:"Beispieltext: Autonomieerleben gilt als zentraler Faktor intrinsischer Motivation in der Ausbildung."}]},
+ {id:"w3",title:"Digital Media and Learning Outcomes (Beispielwerk)",authors:"Demo, D.",year:2022,venue:"Journal of Example Studies",lang:"en",full:true,kw:"digital media learning outcomes classroom technology",passages:[{page:8,text:"Beispieltext: Media are a means, not an end of instruction; effects depend on didactic design."},{page:19,text:"Beispieltext: Studies report mixed effects of digital media on achievement."}]},
+ {id:"w4",title:"Peer-Feedback in der Hochschullehre (Beispielwerk)",authors:"Test, E. & Prüf, F.",year:2019,venue:"Hochschulforschung Beispiel",lang:"de",full:true,kw:"peer feedback hochschullehre studierende rückmeldung lehr-lern",passages:[{page:33,text:"Beispieltext: Peer-Feedback wird akzeptiert, wenn Kriterien vorab transparent gemacht werden."}]},
+ {id:"w5",title:"Selbstwirksamkeit und Rückmeldung (Beispielwerk)",authors:"Skizze, G.",year:2016,venue:"Pädagogische Beispielschau",lang:"de",full:true,kw:"selbstwirksamkeit rückmeldung motivation lernende",passages:[{page:71,text:"Beispieltext: Positive Selbstwirksamkeitserwartungen stützen die Ausdauer bei schwierigen Aufgaben."}]},
+ {id:"w6",title:"Learning Analytics in Practice (Beispielwerk)",authors:"Sample, H.",year:2023,venue:"Journal of Example Studies",lang:"en",full:true,kw:"learning analytics dashboard feedback data digital",passages:[{page:41,text:"Beispieltext: Dashboards help learners only when the shown indicators are linked to concrete actions."}]},
+ {id:"w7",title:"Gamification im Berufsschulunterricht (Beispielwerk)",authors:"Probe, I.",year:2020,venue:"Berufsbildung Beispiel",lang:"de",full:true,kw:"gamification berufsschule motivation digital spiel",passages:[{page:15,text:"Beispieltext: Spielelemente steigern kurzfristig die Beteiligung, langfristige Effekte sind unklar."}]},
+ {id:"w8",title:"Qualitative Inhaltsanalyse kompakt (Beispielwerk)",authors:"Muster, J.",year:2014,venue:"Methodenreihe Beispiel",lang:"de",full:false,kw:"qualitative inhaltsanalyse methode interviews kategorien",passages:[]},
+ {id:"w9",title:"AI-Assisted Feedback in Higher Education (Beispielwerk)",authors:"Demo, K. & Sample, L.",year:2024,venue:"Journal of Example Studies",lang:"en",full:true,kw:"ai feedback higher education automated writing digital",passages:[{page:22,text:"Beispieltext: Students value AI feedback for speed, but rate teacher feedback higher for depth."}]},
+ {id:"w10",title:"Mediendidaktik kompakt (Beispielwerk)",authors:"Demo, D.",year:2017,venue:"Lehrbuch Beispiel",lang:"de",full:false,kw:"mediendidaktik medien unterricht didaktik digital",passages:[]},
+ {id:"w11",title:"Formative Assessment and Feedback (Beispielwerk)",authors:"Skizze, M.",year:2015,venue:"Assessment Beispiel Review",lang:"en",full:true,kw:"formative assessment feedback learning improvement",passages:[{page:60,text:"Beispieltext: Feedback is effective when learners can act on it before the next task."}]},
+ {id:"w12",title:"Blended Learning in der Berufsbildung (Beispielwerk)",authors:"Test, N.",year:2019,venue:"Berufsbildung Beispiel",lang:"de",full:true,kw:"blended learning berufsbildung digital lehr-lern-einheiten",passages:[{page:29,text:"Beispieltext: Lehr-Lern-Einheiten mit klarer Struktur erleichtern den Wechsel zwischen Präsenz und Online."}]}
+];
+const STYLES = {apa7:"APA 7",harvard:"Harvard",footnotes:"Fußnoten (deutsche Zitierweise)",mla:"MLA",chicago:"Chicago",ieee:"IEEE"};
+const COST = {search:1, deep:5, evidenceMin:15, evidenceMax:200, evidencePerCite:10, writingPerMin:40};
+
+/* ================= Zustand ================= */
+const KEY = "schreibwerk-v2";
+function fresh(){
+  const S = {
+    project:{title:"Lernförderliches Feedback in digitalen Lehr-Lern-Einheiten",question:"",kind:"hausarbeit",lang:"de",style:"apa7",uni:"",pages:15,method:"Literaturarbeit",deadline:"",notes:""},
+    credits:762, ledger:[],
+    sources:[], outline:[], chapters:{}, notes:{}, versions:[], deep:[], evidence:[], run:null, ui:{instr:"",tab:"schnell",q:"",res:null}
+  };
+  ["w1","w2","w5"].forEach(id=>addFromIndex(S,INDEX.find(w=>w.id===id)));
+  return S;
+}
 let S;
-try { S = JSON.parse(localStorage.getItem(KEY)) || structuredClone(defaults); } catch(e){ S = structuredClone(defaults); }
+function addFromIndex(st,w){ if(st.sources.some(s=>s.id===w.id)) return false;
+  st.sources.push({id:w.id,authors:w.authors,year:w.year,title:w.title,venue:w.venue,lang:w.lang,full:w.full,kind:"werk",passages:w.passages||[]}); return true; }
+try { S = JSON.parse(localStorage.getItem(KEY)); } catch(e){}
+if (!S || !S.project) S = fresh();
+S.deep.forEach(d=>{ if(d.status==="läuft"){ finishDeep(d); } });
+if (S.run && S.run.status==="läuft") S.run = {status:"abgebrochen",summary:"Der Auftrag wurde durch Neuladen unterbrochen. Es wurden keine Credits berechnet."};
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} };
 
-const STEPS = [
-  ["projekt","Projekt"],["quellen","Quellen"],["gliederung","Gliederung"],
-  ["kapitel","Kapitel"],["belege","Belegprüfung"],["export","Export"]
-];
-let current = (location.hash || "#projekt").slice(1);
-if (!STEPS.some(s=>s[0]===current)) current = "projekt";
+const STEPS = [["projekt","Projekt"],["suche","Suche"],["quellen","Quellen"],["gliederung","Gliederung"],["agent","Schreibagent"],["entwurf","Entwurf"],["belege","Belege finden"],["export","Export"],["konto","Konto"]];
+let current = (location.hash||"#projekt").slice(1);
+if (!STEPS.some(s=>s[0]===current)) current="projekt";
 
-const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const cite = (src,page) => `(${src.author.split(",")[0].split(" &")[0]}, ${src.year}, S. ${page})`;
+/* ================= Hilfsfunktionen ================= */
+const esc = s => String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const $ = id => document.getElementById(id);
+const STOP = new Set(["eine","einer","dass","wird","sind","oder","auch","nicht","durch","über","sich","wenn","beim","zwischen","statt","nur","vor","the","and","for","with","that","are","not","only","when","can"]);
+const tok = s => [...new Set(String(s).toLowerCase().split(/[^a-zäöüß]+/).filter(w=>w.length>3&&!STOP.has(w)).map(w=>w.slice(0,6)))];
+const overlap = (q,text) => { const t = new Set(tok(text)); return q.filter(w=>t.has(w)); };
+const lastNames = a => a.split("&").map(x=>x.split(",")[0].trim()).join(" & ");
+const srcById = id => S.sources.find(s=>s.id===id);
+const srcNum = id => S.sources.findIndex(s=>s.id===id)+1;
+function spend(n,label){ if(S.credits<n) return false; S.credits=Math.round((S.credits-n)*10)/10; S.ledger.unshift({at:new Date().toLocaleString("de-DE"),label,n}); return true; }
+function flash(msg){ S.ui.msg=msg; }
 
-/* ---------- Navigation ---------- */
-function nav(){
-  document.getElementById("projLabel").textContent = S.project.kind + ": " + S.project.title;
-  const counts = { quellen:S.sources.length, gliederung:S.outline.length, kapitel:Object.keys(S.chapters).length, belege:S.checks.length };
-  document.getElementById("steps").innerHTML = STEPS.map(([id,l]) =>
-    `<button class="step" role="listitem" data-go="${id}" aria-current="${id===current}"><span>${l}</span>${counts[id]!=null?`<span class="count">${counts[id]}</span>`:""}</button>`).join("");
+function inText(s,page,style,n){
+  const A=lastNames(s.authors);
+  if(style==="apa7") return `(${A}, ${s.year}, S. ${page})`;
+  if(style==="harvard") return `(${A} ${s.year}, S. ${page})`;
+  if(style==="mla") return `(${A} ${page})`;
+  if(style==="chicago") return `(${A} ${s.year}, ${page})`;
+  if(style==="ieee") return `[${srcNum(s.id)}]`;
+  return `[${n}]`;
 }
-document.addEventListener("click", e => {
-  const b = e.target.closest("[data-go]"); if (b){ go(b.dataset.go); }
-});
-function go(id){ current = id; location.hash = id; render(); }
-window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (STEPS.some(s=>s[0]===h)){ current=h; render(); }});
-
-/* ---------- Ansichten ---------- */
-const views = {
-projekt(){
-  const p = S.project;
-  return `<h1>Projekt</h1><p class="lead">Thema und Forschungsfrage steuern, welche Quellen und Kapitel später vorgeschlagen werden.</p>
-  <form class="card" id="fProj"><div class="row">
-    <label>Titel / Thema<input id="pTitle" value="${esc(p.title)}"></label>
-    <label>Art der Arbeit<select id="pKind">${["Hausarbeit","Seminararbeit","Bachelorarbeit","Masterarbeit","Facharbeit"].map(k=>`<option ${k===p.kind?"selected":""}>${k}</option>`).join("")}</select></label>
-    <label>Sprache<select id="pLang">${["Deutsch","Englisch"].map(k=>`<option ${k===p.lang?"selected":""}>${k}</option>`).join("")}</select></label>
-  </div>
-  <div class="row" style="margin-top:10px"><label>Forschungsfrage<textarea id="pQ">${esc(p.question)}</textarea></label></div>
-  <div class="row" style="margin-top:12px"><button class="btn" type="submit">Speichern</button>
-  <button class="btn ghost" type="button" id="reset">Beispieldaten zurücksetzen</button></div></form>`;
-},
-quellen(){
-  const list = S.sources.slice().sort((a,b)=>b.rel-a.rel).map(s => `
-  <div class="card src">
-    <div><h3>${esc(s.title)}</h3><div class="meta">${esc(s.author)} (${s.year}) · ${s.passages.length} Fundstelle${s.passages.length===1?"":"n"}</div>
-    <div class="meta">${esc(s.why)}</div>
-    ${s.passages.map(p=>`<div class="quote"><span class="cite">S. ${p.page}</span> ${esc(p.text)}</div>`).join("")}</div>
-    <div style="text-align:right"><div class="meta">Relevanz ${s.rel}</div><div class="bar" aria-hidden="true"><i style="width:${s.rel}%"></i></div>
-    <button class="btn ghost" style="margin-top:8px" data-del="${s.id}">Entfernen</button></div>
-  </div>`).join("");
-  return `<h1>Quellen</h1><p class="lead">Eigene Quellen erfassen. Eine automatische Suche gibt es im Prototyp nicht. Die drei Beispielquellen sind erfunden.</p>
-  <form class="card" id="fSrc"><div class="row">
-    <label>Autor/in<input id="sA" required placeholder="Nachname, V."></label>
-    <label style="flex:0 1 100px">Jahr<input id="sY" type="number" required min="1900" max="2100" value="2024"></label>
-    <label style="flex:2 1 260px">Titel<input id="sT" required></label></div>
-    <div class="row" style="margin-top:10px"><label style="flex:0 1 100px">Seite<input id="sP" type="number" min="1" required></label>
-    <label style="flex:3 1 300px">Wörtliche oder sinngemäße Stelle<input id="sX" required></label>
-    <button class="btn" type="submit">Quelle hinzufügen</button></div></form>
-  ${list || '<div class="empty">Noch keine Quellen.</div>'}`;
-},
-gliederung(){
-  return `<h1>Gliederung</h1><p class="lead">Kapitel anlegen, umbenennen oder entfernen. Die Reihenfolge bestimmt den Export.</p>
-  <div class="card"><ol class="outline">${S.outline.map((c,i)=>`<li><div class="row" style="align-items:center">
-    <input aria-label="Kapitel ${i+1}" data-ren="${i}" value="${esc(c)}" style="flex:1 1 240px">
-    <button class="btn ghost" data-up="${i}" ${i===0?"disabled":""} aria-label="Nach oben">↑</button>
-    <button class="btn ghost" data-dn="${i}" ${i===S.outline.length-1?"disabled":""} aria-label="Nach unten">↓</button>
-    <button class="btn ghost" data-rm="${i}">Entfernen</button></div></li>`).join("")}</ol>
-    <form id="fOut" class="row" style="margin-top:12px"><label>Neues Kapitel<input id="oN" required></label><button class="btn" type="submit">Hinzufügen</button></form></div>`;
-},
-kapitel(){
-  const ch = S.outline;
-  return `<h1>Kapitel</h1><p class="lead">Der Entwurf setzt gewählte Fundstellen mit Seitenangabe zusammen. Das ist ein Baukasten und keine KI: Der Verbindungstext bleibt Platzhalter, den du selbst schreibst.</p>
-  ${ch.map((c,i)=>{
-    const d = S.chapters[c];
-    return `<div class="card draft"><div class="row" style="align-items:center;justify-content:space-between"><h3>${i+1}. ${esc(c)}</h3>
-    <button class="btn ${d?"ghost":""}" data-draft="${esc(c)}">${d?"Neu zusammenstellen":"Entwurf erstellen"}</button></div>
-    ${d?d.map(b=>`<p>${esc(b.lead)} ${esc(b.text)} <span class="cite">${esc(b.cite)}</span></p>`).join(""):'<div class="meta" style="margin-top:6px">Noch kein Entwurf.</div>'}</div>`;}).join("")}`;
-},
-belege(){
-  const opts = S.sources.map(s=>`<option value="${s.id}">${esc(s.author)} (${s.year})</option>`).join("");
-  const rows = S.checks.slice().reverse().map(c=>`<div class="card"><div class="row" style="justify-content:space-between;align-items:center">
-    <div><div>${esc(c.claim)}</div><div class="meta">${esc(c.cite)}</div></div>
-    <span class="pill ${c.status}">${c.label}</span></div>${c.found?`<div class="quote">${esc(c.found)}</div>`:""}</div>`).join("");
-  return `<h1>Belegprüfung</h1><p class="lead">Trage eine Aussage und die zitierte Seite ein. Geprüft wird nur, ob die Seite in deiner Quellenliste vorkommt und Stichwörter der Aussage in der Stelle auftauchen. Das ersetzt keinen Blick ins Original.</p>
-  <form class="card" id="fChk"><div class="row"><label style="flex:3 1 300px">Aussage in deinem Text<input id="cC" required></label>
-  <label>Quelle<select id="cS">${opts}</select></label><label style="flex:0 1 90px">Seite<input id="cP" type="number" min="1" required></label>
-  <button class="btn" type="submit">Prüfen</button></div></form>
-  ${rows||'<div class="empty">Noch keine Prüfung durchgeführt.</div>'}`;
-},
-export(){
-  const txt = buildExport();
-  return `<h1>Export</h1><p class="lead">Der Prototyp erzeugt reinen Text mit Literaturverzeichnis. Word- und PDF-Export gibt es hier nicht.</p>
-  <div class="card"><div class="row" style="margin-bottom:10px"><button class="btn" id="copy">Text kopieren</button><span class="meta" id="copyMsg" role="status"></span></div>
-  <textarea id="exp" readonly style="min-height:360px">${esc(txt)}</textarea></div>`;
+function noteText(s,page){ return `${lastNames(s.authors)}: ${s.title}, ${s.year}, S. ${page}.`; }
+function bibEntry(s,style){
+  const A=s.authors, web=s.kind==="web"?` ${s.url} (abgerufen am ${s.accessed}).`:"";
+  const v=s.venue?` ${s.venue}.`:"";
+  if(style==="mla") return `${A}. „${s.title}.“${v} ${s.year}.${web}`;
+  if(style==="chicago") return `${A}. ${s.year}. „${s.title}.“${v}${web}`;
+  if(style==="ieee") return `[${srcNum(s.id)}] ${A}, „${s.title},“${v} ${s.year}.${web}`;
+  if(style==="footnotes") return `${A}: ${s.title}, ${s.year}.${v}${web}`;
+  return `${A} (${s.year}): ${s.title}.${v}${web}`;
 }
-};
-
-function buildExport(){
-  const p = S.project;
-  let t = p.title + "\n" + p.kind + " · " + p.lang + "\nForschungsfrage: " + p.question + "\n\n";
-  S.outline.forEach((c,i)=>{ t += (i+1)+". "+c+"\n"; const d=S.chapters[c];
-    t += d ? d.map(b=>b.lead+" "+b.text+" "+b.cite).join("\n\n") : "[noch kein Entwurf]"; t += "\n\n"; });
-  t += "Literaturverzeichnis\n" + S.sources.slice().sort((a,b)=>a.author.localeCompare(b.author,"de")).map(s=>`${s.author} (${s.year}): ${s.title}.`).join("\n");
+function chapterParts(title,style){
+  const blocks=S.chapters[title]; if(!blocks) return null;
+  let n=0, notes=[];
+  const paras=blocks.map(b=>{ const s=srcById(b.srcId); if(!s) return `${b.lead} „${b.quote}“ [Quelle entfernt]`;
+    let c; if(style==="footnotes"){ n++; notes.push(`${n}) ${noteText(s,b.page)}`); c=`[${n}]`; } else c=inText(s,b.page,style,n);
+    return `${b.lead} „${b.quote}“ ${c} [Eigene Einordnung ergänzen.]`; });
+  return {paras,notes};
+}
+function bibliography(style){
+  const used=new Set(); Object.values(S.chapters).forEach(bs=>bs.forEach(b=>used.add(b.srcId)));
+  let list=S.sources.filter(s=>used.has(s.id)); if(!list.length) list=S.sources.slice();
+  list=list.slice().sort((a,b)=>a.authors.localeCompare(b.authors,"de"));
+  return style==="ieee"?list.slice().sort((a,b)=>srcNum(a.id)-srcNum(b.id)).map(s=>bibEntry(s,style)):list.map(s=>bibEntry(s,style));
+}
+function buildExport(md){
+  const p=S.project, st=p.style; let t=(md?"# ":"")+p.title+"\n"+(md?"\n":"")+`${typeLabel(p.kind)} · ${STYLES[st]}\n`;
+  if(p.question) t+=`Forschungsfrage: ${p.question}\n`; t+="\n";
+  S.outline.forEach((c,i)=>{ t+=(md?"## ":"")+(i+1)+". "+c+"\n\n"; const cp=chapterParts(c,st);
+    t+= cp ? cp.paras.join("\n\n")+"\n" : "[noch kein Entwurf]\n";
+    if(S.notes[c]) t+="\n"+S.notes[c]+"\n";
+    if(cp&&cp.notes.length) t+="\n"+cp.notes.join("\n")+"\n"; t+="\n"; });
+  t+=(md?"## ":"")+"Literaturverzeichnis\n\n"+bibliography(st).join("\n");
   return t;
 }
+const TYPES={hausarbeit:"Hausarbeit",seminararbeit:"Seminararbeit",bachelorarbeit:"Bachelorarbeit",masterarbeit:"Masterarbeit",facharbeit:"Facharbeit",other:"Sonstige Arbeit"};
+const typeLabel = k => TYPES[k]||k;
+const relOf = s => { const q=tok(S.project.title+" "+S.project.question); const o=overlap(q,s.title+" "+(s.passages||[]).map(p=>p.text).join(" ")); return Math.min(100,35+o.length*22); };
 
-/* ---------- Aktionen ---------- */
-document.addEventListener("submit", e => {
-  e.preventDefault(); const id = e.target.id;
-  if (id==="fProj"){ S.project = { title:pTitle.value, question:pQ.value, kind:pKind.value, lang:pLang.value }; }
-  if (id==="fSrc"){ S.sources.push({ id:Date.now(), author:sA.value, year:+sY.value, title:sT.value, rel:70, why:"Von dir hinzugefügt.", passages:[{page:+sP.value,text:sX.value}] }); }
-  if (id==="fOut"){ S.outline.push(oN.value); }
-  if (id==="fChk"){
-    const src = S.sources.find(s=>s.id==cS.value), page=+cP.value, claim=cC.value;
-    const ps = src.passages.find(p=>p.page===page);
-    let status="bad", label="Seite nicht erfasst", found="";
-    if (ps){
-      const words = claim.toLowerCase().split(/[^a-zäöüß]+/).filter(w=>w.length>5);
-      const hit = words.filter(w=>ps.text.toLowerCase().includes(w.slice(0,Math.max(5,w.length-2))));
-      found = ps.text;
-      if (hit.length>=2 || (words.length && hit.length===words.length)){ status="ok"; label="Passt zur Stelle"; }
-      else { status="warn"; label="Stelle weicht ab"; }
-    }
-    S.checks.push({ claim, cite:cite(src,page), status, label, found });
-  }
+/* ================= Suche ================= */
+function searchIndex(q,{lang="any",from,to,full}={}){
+  const qt=tok(q); if(!qt.length) return [];
+  return INDEX.map(w=>{ const o=overlap(qt,w.title+" "+w.kw); return {w,o,score:o.length}; })
+   .filter(r=>r.score>0 && (lang==="any"||r.w.lang===lang) && (!from||r.w.year>=from) && (!to||r.w.year<=to) && (!full||r.w.full))
+   .sort((a,b)=>b.score-a.score||b.w.year-a.w.year);
+}
+function finishDeep(d){
+  const qt=tok(d.query+" "+S.project.title+" "+S.project.question);
+  d.results=INDEX.map(w=>{ const o=overlap(qt,w.title+" "+w.kw); return {id:w.id,o,grade:Math.min(98,30+o.length*17)}; })
+    .filter(r=>r.o.length>0 && (!d.from||INDEX.find(w=>w.id===r.id).year>=d.from) && (!d.to||INDEX.find(w=>w.id===r.id).year<=d.to) && (!d.full||INDEX.find(w=>w.id===r.id).full))
+    .sort((a,b)=>b.grade-a.grade).map(r=>({id:r.id,grade:r.grade,why:"Gemeinsame Begriffe: "+r.o.join(", ")+"."}));
+  d.status="fertig";
+}
+function startDeep(q,from,to,full){
+  if(!spend(COST.deep,"Tiefenrecherche: "+q)) return flash("Zu wenig Credits für die Tiefenrecherche (5 nötig).");
+  const d={id:"d"+Date.now(),query:q,from,to,full,status:"läuft",step:0,results:[]}; S.deep.unshift(d); save();
+  const steps=3; (function tick(){ d.step++; if(d.step>=steps){ finishDeep(d); save(); if(current==="suche") render(); } else { if(current==="suche") render(); setTimeout(tick,900);} })();
+  flash("Tiefenrecherche gestartet (5 Credits).");
+}
+
+/* ================= Belege finden ================= */
+function runEvidence(passage,allowNew){
+  const qt=tok(passage), found=[];
+  S.sources.forEach(s=>(s.passages||[]).forEach(p=>{ const o=overlap(qt,p.text+" "+s.title); if(o.length) found.push({srcId:s.id,page:p.page,quote:p.text,terms:o,verdict:o.length>=2?"stützt":"schwacher Bezug"}); }));
+  found.sort((a,b)=>b.terms.length-a.terms.length); const top=found.slice(0,4);
+  const cites=top.length; const sim=3; // simulierte Arbeitszeit in Sekunden-Äquivalent
+  const cost=Math.min(COST.evidenceMax,Math.max(COST.evidenceMin,Math.round(sim*40/60+cites*COST.evidencePerCite)));
+  const charge = cites?cost:COST.evidenceMin;
+  if(S.credits<charge) return flash("Zu wenig Credits für Belege finden.");
+  spend(charge,"Belege finden");
+  let more=[];
+  if(allowNew&&top.length<3){ more=searchIndex(passage).filter(r=>!S.sources.some(s=>s.id===r.w.id)).slice(0,3).map(r=>r.w.id); }
+  S.evidence.unshift({id:"e"+Date.now(),passage,top,more,charge,at:new Date().toLocaleString("de-DE")});
+  flash(cites?`${cites} Beleg(e) gefunden, ${charge} Credits.`:`Keine Belege in den Quellen. Es wurden ${charge} Credits berechnet.`);
+}
+
+/* ================= Schreibagent (simuliert) ================= */
+function outlineTemplate(){ const m=S.project.method.toLowerCase(); const empirical=/interview|umfrage|fallstudie|experiment|empir/.test(m);
+  return empirical?["Einleitung","Theoretischer Rahmen","Stand der Forschung","Methodik","Ergebnisse","Diskussion","Fazit"]
+    :["Einleitung","Theoretischer Rahmen","Stand der Forschung","Diskussion","Fazit"]; }
+function buildBlocks(title,offset){
+  const qt=tok(title+" "+S.project.title+" "+S.project.question);
+  const all=[]; S.sources.forEach(s=>(s.passages||[]).forEach(p=>all.push({srcId:s.id,page:p.page,quote:p.text.replace(/^Beispieltext:\s*/,""),score:overlap(qt,p.text+" "+s.title).length})));
+  all.sort((a,b)=>b.score-a.score); if(offset&&all.length) for(let i=0;i<offset%all.length;i++) all.push(all.shift());
+  const leads=[`Zu „${title}“ lässt sich zunächst festhalten:`,"Ergänzend wird argumentiert:","Eine weitere Quelle betont:"];
+  return all.slice(0,3).map((b,i)=>({srcId:b.srcId,page:b.page,quote:b.quote,lead:leads[i]}));
+}
+function planTask(instr){
+  const low=instr.toLowerCase();
+  if(/gliederung/.test(low)) return {kind:"outline",minutes:2,label:"Gliederung erstellt"};
+  let targets=[];
+  if(/alle|gesamt|komplett/.test(low)) targets=S.outline.slice();
+  else { const num=low.match(/kapitel\s*(\d+)/); if(num&&S.outline[+num[1]-1]) targets=[S.outline[+num[1]-1]];
+    if(!targets.length) targets=S.outline.filter(c=>overlap(tok(instr),c).length);
+    if(!targets.length) targets=[S.outline.find(c=>!S.chapters[c])||S.outline[0]].filter(Boolean); }
+  const minutes=targets.reduce((m,c)=>m+(S.chapters[c]?2:4),0);
+  return {kind:"chapters",targets,minutes,label:targets.length+" Kapitel bearbeitet"};
+}
+function startAgent(instr){
+  if(S.run&&(S.run.status==="läuft"||S.run.status==="frage")) return flash("Es läuft bereits ein Auftrag.");
+  if(instr.trim().length<10) return flash("Gib dem Agenten eine konkrete Anweisung (mindestens 10 Zeichen).");
+  const plan=planTask(instr);
+  if(plan.kind==="chapters"&&!S.outline.length) return flash("Es gibt noch keine Gliederung. Bitte den Agenten zuerst die Gliederung erstellen lassen.");
+  if(!S.sources.length) return flash("Das Projekt hat keine Quellen. Ohne Quellen schreibt der Agent nichts. Es wurden keine Credits berechnet.");
+  const cost=plan.minutes*COST.writingPerMin;
+  if(S.credits<cost) return flash(`Der Auftrag braucht etwa ${plan.minutes} Editor-Minuten (${cost} Credits), du hast ${S.credits}. Wähle einen kleineren Auftrag.`);
+  if(!S.project.question.trim()){ S.run={status:"frage",question:"Wie lautet deine Forschungsfrage? Ohne sie kann ich die Kapitel nicht ausrichten.",plan,instr}; return; }
+  runPlan(plan,instr);
+}
+function runPlan(plan,instr){
+  const steps=plan.kind==="outline"?["Quellen lesen","Gliederung entwerfen","Version speichern"]:["Quellen lesen","Belegstellen auswählen","Kapitel zusammenstellen","Version speichern"];
+  S.run={status:"läuft",step:0,steps,plan,instr}; save();
+  (function tick(){ if(!S.run||S.run.status!=="läuft") return; S.run.step++;
+    if(S.run.step>=steps.length){ finishRun(plan,instr); } else { save(); if(current==="agent") render(); setTimeout(tick,800); } })();
+}
+function snapshot(label){ S.versions.unshift({id:"v"+Date.now(),at:new Date().toLocaleString("de-DE"),label,outline:JSON.parse(JSON.stringify(S.outline)),chapters:JSON.parse(JSON.stringify(S.chapters))}); S.versions=S.versions.slice(0,30); }
+function finishRun(plan,instr){
+  snapshot("Vor: "+instr.slice(0,40));
+  const cost=plan.minutes*COST.writingPerMin; spend(cost,"Schreibagent: "+plan.label);
+  if(plan.kind==="outline"){ S.outline=outlineTemplate(); Object.keys(S.chapters).forEach(k=>{ if(!S.outline.includes(k)) delete S.chapters[k]; }); }
+  else plan.targets.forEach(c=>{ S.chapters[c]=buildBlocks(c,S.chapters[c]?1:0); });
+  S.run={status:"fertig",summary:plan.label+". Der Prototyp stellt belegte Zitate zusammen. Verbindungstext schreibst du selbst.",used:plan.minutes,cost}; save(); render();
+}
+function answerRun(a){ if(!S.run||S.run.status!=="frage"||a.trim().length<3) return;
+  S.project.question=a.trim(); const {plan,instr}=S.run; runPlan(plan,instr); }
+
+/* ================= Navigation ================= */
+function nav(){
+  $("projLabel").textContent=typeLabel(S.project.kind)+": "+S.project.title;
+  const c={quellen:S.sources.length,gliederung:S.outline.length,entwurf:Object.keys(S.chapters).length,belege:S.evidence.length};
+  $("steps").innerHTML=STEPS.map(([id,l])=>`<button class="step" data-go="${id}" aria-current="${id===current}"><span>${l}</span>${c[id]?`<span class="count">${c[id]}</span>`:""}</button>`).join("");
+  $("bal").textContent=String(S.credits).replace(".",",");
+}
+function go(id){ current=id; location.hash=id; S.ui.msg=""; render(); }
+window.addEventListener("hashchange",()=>{ const h=location.hash.slice(1); if(STEPS.some(s=>s[0]===h)&&h!==current){ current=h; render(); }});
+
+/* ================= Ansichten ================= */
+const msgBox = () => S.ui.msg?`<div class="banner" role="status">${esc(S.ui.msg)}</div>`:"";
+const views={
+projekt(){ const p=S.project;
+  const o=(map,v)=>Object.entries(map).map(([k,l])=>`<option value="${k}" ${k===v?"selected":""}>${l}</option>`).join("");
+  return `<h1>Projekt</h1><p class="lead">Die Angaben bleiben im Projekt. Der Schreibagent und die Belegsuche richten sich danach. Die Forschungsfrage darf leer bleiben. Der Agent fragt dann nach.</p>${msgBox()}
+  <form class="card" id="fProj"><div class="row">
+   <label style="flex:3 1 300px">Titel / Thema<input id="pTitle" value="${esc(p.title)}" required></label>
+   <label>Art der Arbeit<select id="pKind">${o(TYPES,p.kind)}</select></label>
+   <label>Sprache der Arbeit<select id="pLang">${o({de:"Deutsch",en:"Englisch",fr:"Französisch",es:"Spanisch",it:"Italienisch",tr:"Türkisch"},p.lang)}</select></label></div>
+  <div class="row" style="margin-top:10px"><label style="flex:1 1 100%">Forschungsfrage<textarea id="pQ">${esc(p.question)}</textarea></label></div>
+  <div class="row" style="margin-top:10px">
+   <label>Zitierstil<select id="pStyle">${o(STYLES,p.style)}</select></label>
+   <label>Hochschule<input id="pUni" value="${esc(p.uni)}"></label>
+   <label style="flex:0 1 110px">Seiten<input id="pPages" type="number" min="1" max="400" value="${p.pages}"></label>
+   <label>Methode<input id="pMethod" value="${esc(p.method)}"></label>
+   <label>Abgabe<input id="pDead" type="date" value="${esc(p.deadline)}"></label></div>
+  <div class="row" style="margin-top:10px"><label style="flex:1 1 100%">Weitere Vorgaben<textarea id="pNotes">${esc(p.notes)}</textarea></label></div>
+  <div class="row" style="margin-top:12px"><button class="btn" type="submit">Speichern</button><button class="btn ghost" type="button" data-act="reset">Alles zurücksetzen</button></div></form>`; },
+
+suche(){ const t=S.ui.tab;
+  const tabs=`<div class="tabs"><button data-tab="schnell" aria-pressed="${t==="schnell"}">Literatursuche (1 Credit)</button><button data-tab="tief" aria-pressed="${t==="tief"}">Tiefenrecherche (5 Credits)</button></div>`;
+  const langOpts=`<option value="any">egal</option><option value="de">Deutsch</option><option value="en">Englisch</option>`;
+  if(t==="schnell"){ const r=S.ui.res;
+    return `<h1>Suche</h1><p class="lead">Suche im Beispielindex mit ${INDEX.length} erfundenen Werken. Das Original durchsucht über 250 Mio. echte Werke.</p>${msgBox()}${tabs}
+    <form class="card" id="fSearch"><div class="row"><label style="flex:3 1 260px">Suchbegriffe<input id="qS" required value="${esc(S.ui.q)}" placeholder="z. B. Feedback digital Motivation"></label>
+    <label>Sprache<select id="qL">${langOpts}</select></label><label style="flex:0 1 90px">Von<input id="qF" type="number" min="1800" max="2100"></label><label style="flex:0 1 90px">Bis<input id="qT" type="number" min="1800" max="2100"></label>
+    <label class="chk"><input type="checkbox" id="qV">nur Volltext</label><button class="btn" type="submit">Suchen</button></div></form>
+    ${r?(r.length?r.map(x=>resCard(x.w,"Begriffe: "+x.o.join(", "))).join(""):'<div class="empty">Keine Treffer. Andere Begriffe probieren.</div>'):'<div class="empty">Noch keine Suche in dieser Sitzung.</div>'}`; }
+  const rows=S.deep.map(d=>`<div class="card"><div class="row sp c"><div><h3>${esc(d.query)}</h3><div class="meta">${d.status==="läuft"?`Läuft: Schritt ${d.step+1} von 3 (Suchen planen, Abstracts lesen, Treffer bewerten)`:`${d.results.length} bewertete Treffer`}</div></div>
+    ${d.status==="fertig"&&d.results.length?`<button class="btn sm" data-act="deepadd" data-id="${d.id}">Ausgewählte hinzufügen</button>`:""}</div>
+    ${d.status==="fertig"?d.results.map(r=>{const w=INDEX.find(x=>x.id===r.id); const has=S.sources.some(s=>s.id===r.id);
+      return `<div class="row c" style="padding:8px 0;border-top:1px solid var(--line)"><label class="chk"><input type="checkbox" data-pick="${d.id}:${r.id}" ${has?"disabled checked":""}><span><b>${esc(w.title)}</b><br><span class="meta">${esc(w.authors)} (${w.year}) · ${esc(r.why)}</span></span></label><span class="pill ${r.grade>=60?"ok":"warn"}" style="margin-left:auto">Passung ${r.grade}</span></div>`;}).join(""):""}</div>`).join("");
+  return `<h1>Suche</h1><p class="lead">Der Agent plant mehrere Suchen, bewertet jeden Treffer gegen Titel und Forschungsfrage und begründet die Passung. Hier läuft das als Begriffsabgleich im Beispielindex.</p>${msgBox()}${tabs}
+  <form class="card" id="fDeep"><div class="row"><label style="flex:3 1 260px">Was soll gefunden werden?<input id="dQ" required placeholder="z. B. Studien zu Feedback und Motivation"></label>
+  <label style="flex:0 1 90px">Von<input id="dF" type="number" min="1800" max="2100"></label><label style="flex:0 1 90px">Bis<input id="dT" type="number" min="1800" max="2100"></label>
+  <label class="chk"><input type="checkbox" id="dV">nur Volltext</label><button class="btn" type="submit">Tiefenrecherche starten</button></div></form>${rows||'<div class="empty">Noch keine Tiefenrecherche.</div>'}`; },
+
+quellen(){
+  const list=S.sources.map(s=>`<div class="card"><div class="row sp"><div style="flex:1 1 320px"><h3>${esc(s.title)}</h3><div class="meta">${esc(s.authors)} (${s.year}) · ${esc(s.venue||"")} · ${s.kind==="web"?"Webquelle, abgerufen "+esc(s.accessed):(s.full?`Volltext, ${s.passages.length} Fundstelle(n)`:"nur Metadaten, keine Belege möglich")}</div></div>
+   <div><span class="pill ${relOf(s)>=60?"ok":"warn"}">Relevanz ${relOf(s)}</span> <button class="btn ghost sm" data-act="delsrc" data-id="${esc(s.id)}">Entfernen</button></div></div></div>`).join("");
+  const opts=S.sources.filter(s=>s.passages.length).map(s=>`<option value="${esc(s.id)}" ${S.ui.rs===s.id?"selected":""}>${esc(lastNames(s.authors))} (${s.year})</option>`).join("");
+  let reader=""; if(S.ui.rs){ const s=srcById(S.ui.rs); if(s){ const f=S.ui.rf||1,t=S.ui.rt||f+4;
+    const ps=s.passages.filter(p=>p.page>=f&&p.page<=t);
+    reader=ps.length?ps.map(p=>`<div class="quote"><span class="cite">S. ${p.page}</span> ${esc(p.text)}</div>`).join(""):'<div class="meta">Im gewählten Bereich ist keine Stelle erfasst.</div>'; } }
+  return `<h1>Quellen</h1><p class="lead">Die Quellen des Projekts. Der Agent und die Belegsuche zitieren nur daraus. Hinzufügen aus der Suche ist kostenlos.</p>${msgBox()}
+  ${list||'<div class="empty">Noch keine Quellen. Über „Suche“ hinzufügen oder unten selbst erfassen.</div>'}
+  <h2>Webquelle hinzufügen</h2><p class="meta">Der Prototyp kann Seiten nicht abrufen. Füge den Text selbst ein, das Abrufdatum setzt er automatisch.</p>
+  <form class="card" id="fWeb"><div class="row"><label style="flex:2 1 260px">URL<input id="wU" type="url" required placeholder="https://"></label><label style="flex:2 1 220px">Titel<input id="wT" required></label><label>Herausgeber<input id="wA" required></label><label style="flex:0 1 90px">Jahr<input id="wY" type="number" value="2025" required></label></div>
+  <div class="row" style="margin-top:10px"><label style="flex:1 1 100%">Text der Seite<textarea id="wX" required></textarea></label></div><div class="row" style="margin-top:10px"><button class="btn" type="submit">Webquelle speichern</button></div></form>
+  <h2>Eigene Quelle mit Fundstelle</h2>
+  <form class="card" id="fSrc"><div class="row"><label>Autor/in<input id="sA" required placeholder="Nachname, V."></label><label style="flex:0 1 90px">Jahr<input id="sY" type="number" required value="2024"></label><label style="flex:2 1 260px">Titel<input id="sT" required></label></div>
+  <div class="row" style="margin-top:10px"><label style="flex:0 1 90px">Seite<input id="sP" type="number" min="1" required></label><label style="flex:3 1 300px">Stelle<input id="sX" required></label><button class="btn" type="submit">Hinzufügen</button></div></form>
+  <h2>Quelle lesen</h2>
+  <form class="card" id="fRead"><div class="row"><label>Quelle<select id="rS">${opts}</select></label><label style="flex:0 1 100px">Von Seite<input id="rF" type="number" min="1" value="${S.ui.rf||1}"></label><label style="flex:0 1 100px">Bis Seite<input id="rT" type="number" min="1" value="${S.ui.rt||99}"></label><button class="btn" type="submit">Anzeigen</button></div>${reader}</form>`; },
+
+gliederung(){
+  return `<h1>Gliederung</h1><p class="lead">Von Hand ändern oder vom Schreibagenten erstellen lassen. Beide Wege sind möglich.</p>${msgBox()}
+  <div class="card">${S.outline.length?`<ol class="outline">${S.outline.map((c,i)=>`<li><div class="row c"><input aria-label="Kapitel ${i+1}" data-ren="${i}" value="${esc(c)}" style="flex:1 1 240px">
+   <button class="btn ghost sm" data-up="${i}" ${i===0?"disabled":""} aria-label="Nach oben">↑</button><button class="btn ghost sm" data-dn="${i}" ${i===S.outline.length-1?"disabled":""} aria-label="Nach unten">↓</button><button class="btn ghost sm" data-rm="${i}">Entfernen</button></div></li>`).join("")}</ol>`:'<div class="empty">Noch keine Gliederung. Im Schreibagenten „Erstelle die Gliederung“ eingeben.</div>'}
+  <form id="fOut" class="row" style="margin-top:12px"><label>Neues Kapitel<input id="oN" required></label><button class="btn" type="submit">Hinzufügen</button></form></div>`; },
+
+agent(){ const r=S.run; let st="";
+  if(r&&r.status==="läuft") st=`<div class="card"><b>Läuft</b> · Schritt ${r.step+1} von ${r.steps.length}: ${esc(r.steps[r.step])}<div class="bar" style="margin-top:8px"><i style="width:${Math.round((r.step+1)/r.steps.length*100)}%"></i></div></div>`;
+  if(r&&r.status==="frage") st=`<div class="card"><b>Der Agent fragt:</b> ${esc(r.question)}<form id="fAns" class="row" style="margin-top:8px"><label>Deine Antwort<input id="aA" required></label><button class="btn" type="submit">Antworten</button></form></div>`;
+  if(r&&r.status==="fertig") st=`<div class="card"><span class="pill ok">Fertig</span> ${esc(r.summary)}<div class="meta">${r.used} Editor-Minuten, ${r.cost} Credits. Jede Änderung ist unten als Version gespeichert.</div></div>`;
+  if(r&&r.status==="abgebrochen") st=`<div class="card"><span class="pill warn">Abgebrochen</span> ${esc(r.summary)}</div>`;
+  const vs=S.versions.map(v=>`<div class="row c sp" style="padding:6px 0;border-bottom:1px solid var(--line)"><div><b>${esc(v.label)}</b><div class="meta">${esc(v.at)} · ${v.outline.length} Kapitel, ${Object.keys(v.chapters).length} mit Text</div></div><button class="btn ghost sm" data-act="restore" data-id="${v.id}">Wiederherstellen</button></div>`).join("");
+  return `<h1>Schreibagent</h1><p class="lead">Gib eine Anweisung wie „Erstelle die Gliederung“, „Schreibe Kapitel 2“ oder „Schreibe alle Kapitel“. Preis: ${COST.writingPerMin} Credits je Editor-Minute. Gliederung etwa 2 Minuten, neues Kapitel etwa 4, Überarbeitung etwa 2.</p>${msgBox()}
+  <div class="banner">Der Prototyp formuliert nicht frei. Er setzt die passendsten Fundstellen deiner Quellen mit Seitenangabe zusammen und lässt Platz für deinen eigenen Text. Das Original schreibt mit KI.</div>
+  <form class="card" id="fAgent"><label>Anweisung<textarea id="aI" placeholder="Schreibe Kapitel 2 mit Fokus auf Feedback">${esc(S.ui.instr)}</textarea></label>
+  <div class="row c" style="margin-top:10px"><button class="btn" type="submit" ${r&&(r.status==="läuft"||r.status==="frage")?"disabled":""}>Auftrag starten</button><span class="meta">Guthaben ${S.credits} Credits</span></div></form>${st}
+  <h2>Versionen</h2><div class="card">${vs||'<div class="meta">Noch keine Version. Vor jedem Auftrag wird der alte Stand gesichert.</div>'}</div>`; },
+
+entwurf(){
+  if(!S.outline.length) return `<h1>Entwurf</h1>${msgBox()}<div class="empty">Noch keine Gliederung und kein Text. Starte im Schreibagenten.</div>`;
+  return `<h1>Entwurf</h1><p class="lead">Aktueller Text je Kapitel im Zitierstil ${STYLES[S.project.style]}. Dein eigener Text steht unter dem Entwurf und geht in den Export.</p>${msgBox()}
+  ${S.outline.map((c,i)=>{ const cp=chapterParts(c,S.project.style); return `<div class="card draft"><h3>${i+1}. ${esc(c)}</h3>
+   ${cp?cp.paras.map(p=>`<p>${esc(p)}</p>`).join("")+(cp.notes.length?`<div class="foot">${cp.notes.map(esc).join("<br>")}</div>`:""):'<div class="meta">Noch kein Entwurf.</div>'}
+   <label style="margin-top:10px">Eigener Text<textarea data-note="${esc(c)}">${esc(S.notes[c]||"")}</textarea></label></div>`; }).join("")}`; },
+
+belege(){
+  const rows=S.evidence.map(e=>`<div class="card"><div class="row sp"><div style="flex:1 1 300px"><b>${esc(e.passage)}</b><div class="meta">${esc(e.at)} · ${e.charge} Credits</div></div></div>
+   ${e.top.length?e.top.map(t=>{const s=srcById(t.srcId); const sx=s?inText(s,t.page,S.project.style,1):"[Quelle entfernt]"; return `<div class="quote">${esc(t.quote)} <span class="cite">${esc(sx)}</span> <span class="pill ${t.verdict==="stützt"?"ok":"warn"}">${t.verdict}</span></div>`;}).join(""):'<div class="meta">Keine Stelle in den Projektquellen gefunden.</div>'}
+   ${e.more&&e.more.length?`<div class="meta">Neue Literatur im Index: ${e.more.map(id=>esc(INDEX.find(w=>w.id===id).title)).join("; ")}. Über „Suche“ hinzufügen.</div>`:""}</div>`).join("");
+  return `<h1>Belege finden</h1><p class="lead">Zu einer Textstelle Zitate mit Seitenzahl aus den Projektquellen suchen. Preis ab ${COST.evidenceMin} Credits, plus ${COST.evidencePerCite} je gefundenem Beleg. Der Prototyp gleicht Begriffe ab und erkennt keine widersprechenden Aussagen. Das Urteil „stützt“ bedeutet nur, dass mindestens zwei Begriffe passen.</p>${msgBox()}
+  <form class="card" id="fEv"><label>Textstelle<textarea id="eP" required placeholder="Satz oder Absatz aus deiner Arbeit"></textarea></label>
+  <div class="row c" style="margin-top:10px"><label class="chk"><input type="checkbox" id="eN" checked>Bei Bedarf neue Literatur vorschlagen</label><button class="btn" type="submit">Belege finden</button></div></form>
+  ${rows||'<div class="empty">Noch kein Lauf.</div>'}`; },
+
+export(){ const st=S.project.style;
+  return `<h1>Export</h1><p class="lead">Text mit Zitaten im Stil ${STYLES[st]} und Literaturverzeichnis. Der Stil gilt für Entwurf und Export. Word und PDF kann der Prototyp nicht erzeugen, hier gibt es nur Text und Markdown zum Kopieren.</p>${msgBox()}
+  <div class="card"><div class="row c" style="margin-bottom:10px"><label style="flex:0 1 240px">Zitierstil<select id="xStyle">${Object.entries(STYLES).map(([k,l])=>`<option value="${k}" ${k===st?"selected":""}>${l}</option>`).join("")}</select></label>
+  <button class="btn" data-act="copy" data-md="0">Text kopieren</button><button class="btn ghost" data-act="copy" data-md="1">Markdown kopieren</button><span class="meta" id="copyMsg" role="status"></span></div>
+  <textarea id="exp" readonly style="min-height:380px">${esc(buildExport(false))}</textarea></div>`; },
+
+konto(){
+  return `<h1>Konto</h1><p class="lead">Ein gemeinsames Guthaben bezahlt Suche, Tiefenrecherche, Belege und Schreibagent. Das Guthaben ist ein Beispielwert (762 Credits). Es wird nichts abgerechnet.</p>${msgBox()}
+  <div class="card"><div class="row sp c"><div><div class="meta">Guthaben</div><div style="font:600 32px var(--display)">${String(S.credits).replace(".",",")}</div></div><button class="btn ghost" data-act="topup">Auf 762 zurücksetzen</button></div></div>
+  <div class="card tw"><table><tr><th>Schritt</th><th>Preis</th></tr><tr><td>Literatursuche</td><td>${COST.search} Credit</td></tr><tr><td>Quellen hinzufügen</td><td>kostenlos</td></tr><tr><td>Tiefenrecherche</td><td>${COST.deep} Credits</td></tr><tr><td>Belege finden</td><td>ab ${COST.evidenceMin} Credits, höchstens ${COST.evidenceMax}</td></tr><tr><td>Schreibagent</td><td>${COST.writingPerMin} Credits je Editor-Minute</td></tr><tr><td>Entwurf lesen, Export</td><td>kostenlos</td></tr></table></div>
+  <h2>Verlauf</h2><div class="card tw">${S.ledger.length?`<table>${S.ledger.slice(0,30).map(l=>`<tr><td>${esc(l.at)}</td><td>${esc(l.label)}</td><td>−${l.n}</td></tr>`).join("")}</table>`:'<div class="meta">Noch keine Buchung.</div>'}</div>`; }
+};
+function resCard(w,why){ const has=S.sources.some(s=>s.id===w.id);
+  return `<div class="card"><div class="row sp"><div style="flex:1 1 320px"><h3>${esc(w.title)}</h3><div class="meta">${esc(w.authors)} (${w.year}) · ${esc(w.venue)} · ${w.lang.toUpperCase()} · ${w.full?"Volltext":"nur Metadaten"}</div><div class="meta">${esc(why)}</div></div>
+  <button class="btn ${has?"ghost":""} sm" data-act="addw" data-id="${w.id}" ${has?"disabled":""}>${has?"Im Projekt":"Zum Projekt"}</button></div></div>`; }
+
+/* ================= Ereignisse ================= */
+document.addEventListener("submit",e=>{ e.preventDefault(); const id=e.target.id, v=x=>$(x).value;
+  if(id==="fProj"){ S.project={title:v("pTitle"),question:v("pQ").trim(),kind:v("pKind"),lang:v("pLang"),style:v("pStyle"),uni:v("pUni"),pages:+v("pPages")||15,method:v("pMethod"),deadline:v("pDead"),notes:v("pNotes")}; flash("Projekt gespeichert."); }
+  else if(id==="fSearch"){ if(!spend(COST.search,"Literatursuche: "+v("qS"))) flash("Kein Guthaben für die Suche."); else { S.ui.q=v("qS"); S.ui.res=searchIndex(v("qS"),{lang:v("qL"),from:+v("qF")||0,to:+v("qT")||0,full:$("qV").checked}); flash(S.ui.res.length+" Treffer, 1 Credit."); } }
+  else if(id==="fDeep"){ startDeep(v("dQ"),+v("dF")||0,+v("dT")||0,$("dV").checked); }
+  else if(id==="fWeb"){ S.sources.push({id:"web"+Date.now(),authors:v("wA"),year:+v("wY"),title:v("wT"),venue:"",lang:"de",full:true,kind:"web",url:v("wU"),accessed:new Date().toLocaleDateString("de-DE"),passages:[{page:1,text:v("wX").slice(0,600)}]}); flash("Webquelle gespeichert."); }
+  else if(id==="fSrc"){ S.sources.push({id:"m"+Date.now(),authors:v("sA"),year:+v("sY"),title:v("sT"),venue:"",lang:"de",full:true,kind:"eigene",passages:[{page:+v("sP"),text:v("sX")}]}); flash("Quelle hinzugefügt."); }
+  else if(id==="fRead"){ S.ui.rs=v("rS"); S.ui.rf=+v("rF")||1; S.ui.rt=Math.min(+v("rT")||99,(+v("rF")||1)+14); }
+  else if(id==="fOut"){ S.outline.push(v("oN")); }
+  else if(id==="fAgent"){ S.ui.instr=v("aI"); S.ui.msg=""; startAgent(S.ui.instr); if(S.run&&S.run.status!=="läuft"&&S.run.status!=="frage") {} }
+  else if(id==="fAns"){ answerRun(v("aA")); }
+  else if(id==="fEv"){ runEvidence(v("eP"),$("eN").checked); }
   save(); render();
 });
-document.addEventListener("click", e => {
-  const t = e.target;
-  if (t.id==="reset"){ S = structuredClone(defaults); save(); render(); return; }
-  if (t.dataset.del){ S.sources = S.sources.filter(s=>s.id!=t.dataset.del); }
-  else if (t.dataset.rm!=null){ const c=S.outline.splice(+t.dataset.rm,1)[0]; delete S.chapters[c]; }
-  else if (t.dataset.up!=null){ const i=+t.dataset.up; [S.outline[i-1],S.outline[i]]=[S.outline[i],S.outline[i-1]]; }
-  else if (t.dataset.dn!=null){ const i=+t.dataset.dn; [S.outline[i+1],S.outline[i]]=[S.outline[i],S.outline[i+1]]; }
-  else if (t.dataset.draft){
-    const picks = S.sources.slice().sort((a,b)=>b.rel-a.rel).slice(0,2);
-    S.chapters[t.dataset.draft] = picks.flatMap(s=>s.passages.slice(0,1).map(p=>({
-      lead:"[Eigene Überleitung zu \""+t.dataset.draft+"\" einfügen.]", text:p.text, cite:cite(s,p.page) })));
-  }
-  else if (t.id==="copy"){
-    const ta=document.getElementById("exp"); ta.select();
-    (navigator.clipboard?navigator.clipboard.writeText(ta.value):Promise.reject()).then(()=>copyMsg.textContent="Kopiert.").catch(()=>copyMsg.textContent="Markiert. Mit Strg+C kopieren.");
-    return;
-  } else return;
+document.addEventListener("click",e=>{ const t=e.target.closest("button,[data-go]"); if(!t) return;
+  if(t.dataset.go) return go(t.dataset.go);
+  if(t.dataset.tab){ S.ui.tab=t.dataset.tab; return render(); }
+  const a=t.dataset.act;
+  if(a==="reset"){ S=fresh(); }
+  else if(a==="topup"){ S.credits=762; S.ledger=[]; }
+  else if(a==="addw"){ const w=INDEX.find(x=>x.id===t.dataset.id); addFromIndex(S,w); flash(w.full?"Zum Projekt hinzugefügt.":"Hinzugefügt. Ohne Volltext sind keine Belege möglich."); }
+  else if(a==="deepadd"){ const ids=[...document.querySelectorAll(`[data-pick^="${t.dataset.id}:"]:checked:not(:disabled)`)].map(c=>c.dataset.pick.split(":")[1]); ids.forEach(id=>addFromIndex(S,INDEX.find(w=>w.id===id))); flash(ids.length+" Quelle(n) hinzugefügt."); }
+  else if(a==="delsrc"){ S.sources=S.sources.filter(s=>s.id!==t.dataset.id); flash("Quelle entfernt. Kapitel, die sie zitierten, zeigen „Quelle entfernt“."); }
+  else if(a==="restore"){ const v=S.versions.find(x=>x.id===t.dataset.id); if(v){ snapshot("Vor Wiederherstellung"); S.outline=JSON.parse(JSON.stringify(v.outline)); S.chapters=JSON.parse(JSON.stringify(v.chapters)); flash("Version vom "+v.at+" wiederhergestellt."); } }
+  else if(a==="copy"){ const txt=buildExport(t.dataset.md==="1"); const m=$("copyMsg");
+    (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>m.textContent="Kopiert.").catch(()=>{ const ta=$("exp"); ta.value=txt; ta.select(); m.textContent="Markiert. Mit Strg+C kopieren."; }); return; }
+  else if(t.dataset.rm!=null){ const c=S.outline.splice(+t.dataset.rm,1)[0]; delete S.chapters[c]; }
+  else if(t.dataset.up!=null){ const i=+t.dataset.up; [S.outline[i-1],S.outline[i]]=[S.outline[i],S.outline[i-1]]; }
+  else if(t.dataset.dn!=null){ const i=+t.dataset.dn; [S.outline[i+1],S.outline[i]]=[S.outline[i],S.outline[i+1]]; }
+  else return;
   save(); render();
 });
-document.addEventListener("change", e => {
-  if (e.target.dataset.ren!=null){ const i=+e.target.dataset.ren, old=S.outline[i], nw=e.target.value.trim()||old;
-    S.outline[i]=nw; if (S.chapters[old]){ S.chapters[nw]=S.chapters[old]; if(nw!==old) delete S.chapters[old]; } save(); nav(); }
+document.addEventListener("change",e=>{ const t=e.target;
+  if(t.dataset.ren!=null){ const i=+t.dataset.ren,old=S.outline[i],nw=t.value.trim()||old; S.outline[i]=nw;
+    if(nw!==old){ if(S.chapters[old]){ S.chapters[nw]=S.chapters[old]; delete S.chapters[old]; } if(S.notes[old]){ S.notes[nw]=S.notes[old]; delete S.notes[old]; } } save(); nav(); }
+  if(t.id==="xStyle"){ S.project.style=t.value; save(); render(); }
+  if(t.dataset.note!=null){ S.notes[t.dataset.note]=t.value; save(); }
 });
+document.addEventListener("input",e=>{ if(e.target.id==="aI") S.ui.instr=e.target.value; });
 
-function render(){ nav(); document.getElementById("view").innerHTML = views[current](); window.scrollTo(0,0); }
+function render(){ nav(); const keep=window.scrollY; $("view").innerHTML=views[current](); if(S.ui.msg===""||S.ui.msg==null) window.scrollTo(0,keep); else window.scrollTo(0,0); }
 render();
 </script>
 </body>
